@@ -1,0 +1,68 @@
+# =============================================================================
+# C++ / CMake (rpi_upper/midi_arranger/engine/, firmware/)
+# =============================================================================
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+*.o
+*.obj
+*.a
+*.so
+*.so.*
+*.dylib
+*.exe
+*.out
+
+# =============================================================================
+# Python (rpi_lower/midi_arranger/ui/, scripts/)
+# =============================================================================
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+dist/
+
+# =============================================================================
+# FreeCAD (freecad/)
+# =============================================================================
+*.FCBak
+*.FCStd[0-9]
+*.FCStd.lock
+
+# Décommenter si tu préfères ne PAS versionner les exports régénérables
+# (STL/STEP) -- non fait par défaut : ce sont peut-être les fichiers
+# effectivement envoyés à l'imprimante/au fabricant, utile de les garder.
+# freecad/exports/*
+
+# =============================================================================
+# KiCad (kicad/)
+# =============================================================================
+*-backups/
+_autosave-*
+*.kicad_pcb-bak
+*.kicad_sch-bak
+*.sch-bak
+*.bak
+fp-info-cache
+*.lck
+*-cache.lib
+
+# Décommenter si tu préfères ne PAS versionner les exports régénérables
+# (gerbers/BOM) -- non fait par défaut, mêmes raisons que pour freecad/.
+# kicad/exports/*
+
+# =============================================================================
+# Éditeurs / OS
+# =============================================================================
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~

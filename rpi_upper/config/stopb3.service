@@ -1,0 +1,11 @@
+[Unit]
+Description=Stops setBfree and related stuff on RPI shutdown 
+DefaultDependencies=no
+Before=shutdown.target reboot.target halt.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/stopb3.sh
+TimeoutSec=25
+RemainAfterExit=yes
+[Install]
+WantedBy=shutdown.target reboot.target halt.target

@@ -9,4 +9,3 @@ MIDI vers les deux Raspberry Pi.
 Nommé `firmware/` plutôt que `arduino/` pour rester pertinent même en cas
 de changement de microcontrôleur.
 
-Contenu à migrer par toi depuis ton projet Arduino existant.

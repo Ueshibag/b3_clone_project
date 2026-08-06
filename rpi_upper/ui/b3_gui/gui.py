@@ -1,0 +1,402 @@
+"""
+b3_gui/gui.py
+
+B3Gui: builds the "Registrations" and "System" tabs and wires them to the
+controller, using the same public surface the controller already calls
+(see the top-level b3_up_gui_pyside.py module docstring for the full list).
+"""
+
+from __future__ import annotations
+
+import functools
+import logging
+import os
+import threading
+from typing import Optional
+
+from PySide6.QtCore import Qt, Signal, QTimer
+from PySide6.QtGui import QPixmap
+from PySide6.QtWidgets import (
+    QApplication, QWidget, QTabWidget, QLabel, QPushButton, QGridLayout,
+    QHBoxLayout, QVBoxLayout,
+)
+
+import b3_up_controller as ctl  # noqa: E402
+
+from .paths import BASE_DIR
+from .theme import sc, vintage_font, PAL, _ensure_vintage_font_loaded
+from .common_widgets import PlateTitle, RoundedIvoryFrame
+from .seven_segment import DrawbarGroupReadout
+from .drawbar_buttons import DrawbarPresetButton, BankSelectButton
+from .knobs import RotaryKnob, VibratoChorusSelector
+
+logger = logging.getLogger("b3clone")
+
+
+class B3Gui(QTabWidget):
+    """
+    PySide6 equivalent of the customtkinter B3Gui: builds the "Registrations"
+    and "System" tabs and wires them to the controller, using the same public
+    surface the controller already calls (see module docstring).
+    """
+    show_shutdown_sequence_requested = Signal()
+
+    def __init__(self, controller: "ctl.B3Controller", parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+
+        self.controller = controller
+        controller.set_gui(self)
+
+        self.upper_buttons: list[QPushButton] = []
+        self.lower_buttons: list[QPushButton] = []
+
+        self._upper_group_active = "A"
+        self._lower_group_active = "A"
+
+        self._percussion_active = False
+
+        self._apply_vintage_style()
+
+        self.registrations_tab = QWidget()
+        self.system_tab = QWidget()
+        self.addTab(self.registrations_tab, "Registrations")
+        self.addTab(self.system_tab, "System")
+
+        self._build_registrations_tab()
+        self._build_system_tab()
+
+        self.shutdown_sequence_done = threading.Event()
+        self.show_shutdown_sequence_requested.connect(
+            self._show_shutdown_sequence, Qt.ConnectionType.QueuedConnection)
+
+        logger.info("PySide6 GUI created", extra={"class_name": self.__class__.__name__})
+
+    def _show_shutdown_sequence(self) -> None:
+        """
+        On shutdown, sequentially displays two images: *Shutting down* and *Bye*
+        """
+        overlay = QLabel(self)
+        overlay.setGeometry(self.rect())
+        overlay.setStyleSheet(f"background-color: {PAL.ANTHRACITE_DARK.name()};")
+        overlay.setPixmap(QPixmap(os.path.join(BASE_DIR, "images", "shutting_down.png")))
+        overlay.setScaledContents(True)
+        overlay.show()
+        overlay.raise_()
+        self._shutdown_overlay = overlay
+        QTimer.singleShot(3000, self._show_bye_image)
+
+    def _show_bye_image(self) -> None:
+        self._shutdown_overlay.setPixmap(QPixmap(os.path.join(BASE_DIR, "images", "bye.png")))
+        QTimer.singleShot(3000, self.shutdown_sequence_done.set)
+
+    def _apply_vintage_style(self) -> None:
+        font_family = _ensure_vintage_font_loaded()
+        self.setStyleSheet(f"""
+            QTabWidget::pane {{ border: 0; background: transparent; }}
+            QTabBar::tab {{
+                background: {PAL.PANEL_BG.name()};
+                color: {PAL.CREAM.name()};
+                font-family: "{font_family}";
+                border: 1px solid {PAL.BRASS_DARK.name()};
+                border-bottom: none;
+                padding: 8px 22px;
+                font-weight: bold;
+                border-top-left-radius: 6px;
+                border-top-right-radius: 6px;
+            }}
+            QTabBar::tab:selected {{
+                background: {PAL.AMBER.name()};
+                color: #241a0a;
+            }}
+            QLabel {{ color: {PAL.CREAM.name()}; background: transparent; }}
+        """)
+
+    def _build_registrations_tab(self) -> None:
+        outer = QVBoxLayout(self.registrations_tab)
+        outer.setContentsMargins(sc(20), sc(16), sc(20), sc(16))
+        outer.setSpacing(sc(8))
+
+        section_label_font = vintage_font(sc(20), tracking=110)
+
+        upper_grid = self._build_keyboard_grid(
+            "Upper Presets", keyboard="upper", settings=ctl.UPPER_DRAWBARS_SETTINGS,
+            bank_b_sub_label="Perc.",
+        )
+        outer.addLayout(upper_grid)
+
+        outer.addSpacing(sc(48))  # breathing room between the Upper and Lower sections
+
+        lower_grid = self._build_keyboard_grid(
+            "Lower Presets", keyboard="lower", settings=ctl.LOWER_DRAWBARS_SETTINGS,
+        )
+        outer.addLayout(lower_grid)
+
+        # Reserved empty space (VU meters removed here per request) --
+        # kept free for something to be added later.
+        outer.addStretch(1)
+
+        # The Volume/Reverb/Overdrive frame's height is fully determined by
+        # its content (label + spacing + knob + top/bottom margins); compute
+        # it up front so the Vibrato/Chorus square frame -- and the selector
+        # inside it -- can be sized to match its top/bottom edges exactly.
+        vc_padding = sc(8)
+        selector_side = sc(240)
+        square_frame_side = selector_side + 2 * vc_padding
+        vro_content_height = sc(30) + sc(8) + sc(128)  # label + spacing + knob
+        vro_padding_v = round((square_frame_side - vro_content_height) / 2)
+        vro_frame_height = vro_content_height + vro_padding_v * 2
+
+        self.volume_progress = RotaryKnob()
+        self.reverb_progress = RotaryKnob()
+        self.overdrive_progress = RotaryKnob()
+        self.vibrato_chorus_display = VibratoChorusSelector(side=selector_side)
+
+        self.volume_progress.set(ctl.get_progress_from_volume(self.controller.volume_value))
+        self.reverb_progress.set(self.controller.reverb_value / ctl.REVERB_MAX)
+        self.overdrive_progress.set(self.controller.overdrive_value / ctl.OVERDRIVE_MAX)
+
+        def _labelled_column(name: str, widget: QWidget) -> QVBoxLayout:
+            col = QVBoxLayout()
+            col.setSpacing(sc(8))
+            lbl = QLabel(name)
+            lbl.setFont(section_label_font)
+            lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            lbl.setFixedHeight(sc(30))  # identical height for every column -> same baseline
+            col.addWidget(lbl, alignment=Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+            col.addWidget(widget, alignment=Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+            return col
+
+        bottom_row = QHBoxLayout()
+        bottom_row.setAlignment(Qt.AlignmentFlag.AlignTop)
+
+        # Volume/Reverb/Overdrive share one ivory rounded frame -- the same
+        # grouping cue as the three physical knobs on the real instrument.
+        vro_frame = RoundedIvoryFrame()
+        vro_layout = QHBoxLayout(vro_frame)
+        vro_layout.setContentsMargins(sc(18), vro_padding_v, sc(18), vro_padding_v)
+        vro_layout.setSpacing(sc(40))
+        for name, widget in [
+            ("Volume", self.volume_progress),
+            ("Reverb", self.reverb_progress),
+            ("Overdrive", self.overdrive_progress),
+        ]:
+            vro_layout.addLayout(_labelled_column(name, widget))
+
+        # New grouped drawbar readouts (Upper above, Lower below), filling
+        # the gap between Overdrive and the Vibrato/Chorus selector.
+        self.upper_drawbars_group = DrawbarGroupReadout("Upper")
+        self.lower_drawbars_group = DrawbarGroupReadout("Lower")
+        self.upper_drawbars_group.set_text(self.controller.get_upper_dbars_value())
+        self.lower_drawbars_group.set_text(self.controller.get_lower_dbars_value())
+        drawbars_frame = RoundedIvoryFrame()
+        drawbars_frame.setFixedHeight(vro_frame_height)  # match VRO/VC frame heights exactly
+        middle_col = QVBoxLayout(drawbars_frame)
+        middle_col.setContentsMargins(sc(16), sc(12), sc(16), sc(12))
+        middle_col.setSpacing(sc(16))
+        middle_col.addStretch(1)
+        middle_col.addWidget(self.upper_drawbars_group, alignment=Qt.AlignmentFlag.AlignCenter)
+        middle_col.addWidget(self.lower_drawbars_group, alignment=Qt.AlignmentFlag.AlignCenter)
+        middle_col.addStretch(1)
+
+        # Vibrato/Chorus gets its own square ivory frame, top/bottom-aligned
+        # with the Volume/Reverb/Overdrive frame.
+        vc_frame = RoundedIvoryFrame()
+        vc_frame.setFixedSize(vro_frame_height, vro_frame_height)
+        vc_frame_layout = QVBoxLayout(vc_frame)
+        vc_frame_layout.setContentsMargins(vc_padding, vc_padding, vc_padding, vc_padding)
+        vc_frame_layout.addWidget(self.vibrato_chorus_display, alignment=Qt.AlignmentFlag.AlignCenter)
+
+        bottom_row.addWidget(vro_frame, alignment=Qt.AlignmentFlag.AlignTop)
+        bottom_row.addStretch(1)
+        bottom_row.addWidget(drawbars_frame, alignment=Qt.AlignmentFlag.AlignTop)
+        bottom_row.addStretch(1)
+        bottom_row.addWidget(vc_frame, alignment=Qt.AlignmentFlag.AlignTop)
+        outer.addLayout(bottom_row)
+
+    def _build_keyboard_grid(
+        self, title: str, keyboard: str, settings: list[str], bank_b_sub_label: str = "",
+    ) -> QGridLayout:
+        """
+        Builds one keyboard's title + 6 preset buttons + A/B live-bank pair,
+        all in a single QGridLayout so the title's flanking rules and the
+        preset-button row are guaranteed to share the exact same column
+        widths -- the title (spanning columns 0-5) lines up pixel-for-pixel
+        with the 6 preset buttons below it, and stops right where the A/B
+        pair (columns 7-8, separated by a fixed-width spacer column 6)
+        begins, since those two buttons serve a different function.
+        """
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(sc(8))
+        grid.setVerticalSpacing(sc(10))
+        for col in range(6):
+            grid.setColumnStretch(col, 1)
+        grid.setColumnMinimumWidth(6, sc(22))
+        grid.setColumnStretch(6, 0)
+        grid.setColumnStretch(7, 1)
+        grid.setColumnStretch(8, 1)
+
+        grid.addWidget(PlateTitle(title), 0, 0, 1, 6)
+
+        # 6 preset buttons with fixed drawbars settings
+        buttons: list[QPushButton] = []
+        for col, preset in enumerate(settings):
+            btn = DrawbarPresetButton(preset)
+            btn.clicked.connect(functools.partial(self._on_preset_selected, keyboard, col))
+            grid.addWidget(btn, 1, col)
+            buttons.append(btn)
+
+        # A and B live-bank buttons
+        btn_a = BankSelectButton("A")
+        btn_b = BankSelectButton("B", bank_b_sub_label)
+        btn_a.set_active(True)
+        btn_a.clicked.connect(functools.partial(self._on_preset_selected, keyboard, "A"))
+        btn_b.clicked.connect(functools.partial(self._on_preset_selected, keyboard, "B"))
+        grid.addWidget(btn_a, 1, 7)
+        grid.addWidget(btn_b, 1, 8)
+        buttons += [btn_a, btn_b]
+
+        if keyboard == "upper":
+            self.upper_buttons = buttons
+            self.ua, self.ub = btn_a, btn_b
+        else:
+            self.lower_buttons = buttons
+            self.la, self.lb = btn_a, btn_b
+
+        return grid
+
+    def _preset_button_lookup(self, keyboard: str, index) -> Optional[QPushButton]:
+        buttons = self.upper_buttons if keyboard == "upper" else self.lower_buttons
+        if isinstance(index, int):
+            return buttons[index] if index < 6 else None
+        if keyboard == "upper":
+            return self.ua if index == "A" else self.ub
+        return self.la if index == "A" else self.lb
+
+    _PRESET_CMD: dict[tuple, str] = {
+        ("upper", 0): "U0", ("upper", 1): "U1", ("upper", 2): "U2",
+        ("upper", 3): "U3", ("upper", 4): "U4", ("upper", 5): "U5",
+        ("upper", "A"): "UA", ("upper", "B"): "UB",
+        ("lower", 0): "L0", ("lower", 1): "L1", ("lower", 2): "L2",
+        ("lower", 3): "L3", ("lower", 4): "L4", ("lower", 5): "L5",
+        ("lower", "A"): "LA", ("lower", "B"): "LB",
+    }
+
+    def _on_preset_selected(self, keyboard: str, index) -> None:
+        """
+        One of the 6 fixed drawbars presets or live-bank A/B buttons has been pressed.
+        """
+        cmd = self._PRESET_CMD.get((keyboard, index))
+        logger.info("_on_preset_selected: keyboard=%s index=%s cmd=%s", keyboard, index, cmd)
+
+        if cmd is None:
+            logger.error("Unknown preset: keyboard=%s index=%s", keyboard, index)
+            return
+
+        ctl.send_arduino_cmd(cmd)
+
+        if keyboard == "upper":
+            self.unselect_all_upper_presets()
+        else:
+            self.unselect_all_lower_presets()
+
+        btn = self._preset_button_lookup(keyboard, index)
+        if btn is not None and hasattr(btn, "set_active"):
+            btn.set_active(True)
+
+        if index in ("A", "B"):
+            if keyboard == "upper":
+                self._upper_group_active = index
+                self.update_upper_drawbars_display(self.controller.get_upper_dbars_value())
+            else:
+                self._lower_group_active = index
+                self.update_lower_drawbars_display(self.controller.get_lower_dbars_value())
+
+    def _build_system_tab(self) -> None:
+        layout = QHBoxLayout(self.system_tab)
+        layout.setContentsMargins(16, 16, 16, 16)
+        lbl = QLabel("IP Address : ")
+        lbl.setFont(vintage_font(sc(12)))
+        self.label_ip_address_value = QLabel(ctl.get_rpi_ip_address())
+        self.label_ip_address_value.setFont(vintage_font(sc(12)))
+        layout.addWidget(lbl)
+        layout.addWidget(self.label_ip_address_value)
+        layout.addStretch(1)
+
+    def update_vibrato_chorus_display(self, midi_program: int) -> None:
+        logger.info(
+            "VC program: %d", midi_program,
+            extra={"class_name": self.__class__.__name__},
+        )
+        vc_names = ["V-1", "C-1", "V-2", "C-2", "V-3", "C-3", ]  # indexed from V1
+        if ctl.is_vibrato_chorus_midi_program(midi_program):
+            index = midi_program - ctl.V1
+            self.vibrato_chorus_display.set_selection(vc_names[index])
+        else:
+            raise ValueError(
+                f"midi_program={midi_program} is not a valid Vibrato/Chorus value."
+            )
+
+    def update_upper_drawbars_display(self, drawbars_values: str) -> None:
+        logger.info("update_upper_drawbars_display: %s %s %s", drawbars_values, self._upper_group_active, self._percussion_active)
+        text = drawbars_values
+        if self._upper_group_active == "B" and self._percussion_active:
+            # Real B3 behaviour: Percussion disables the rightmost (1')
+            # drawbar's circuit on the Upper-B bank.
+            text = text[:8] + "-"
+        self.upper_drawbars_group.set_text(text)
+
+    def update_lower_drawbars_display(self, drawbars_values: str) -> None:
+        self.lower_drawbars_group.set_text(drawbars_values)
+
+    def set_percussion_active(self, active: bool) -> None:
+        """
+        Call this whenever the physical Percussion switch's state for the
+        Upper-B drawbar bank becomes available to the software (it isn't
+        currently -- the controller has no signal for it, since Percussion
+        is wired directly as a physical switch on the console). When True,
+        the last drawbar digit is shown as '-', matching the real B3's
+        behaviour of disabling that drawbar's circuit while Percussion is
+        engaged on Upper B.
+        """
+        logger.info("set_percussion_active: %s", active)
+        self._percussion_active = active
+        self.update_upper_drawbars_display(self.controller.get_upper_dbars_value())
+
+    def unselect_all_upper_presets(self) -> None:
+        for btn in self.upper_buttons:
+            if hasattr(btn, "set_active"):
+                btn.set_active(False)
+
+    def unselect_all_lower_presets(self) -> None:
+        for btn in self.lower_buttons:
+            if hasattr(btn, "set_active"):
+                btn.set_active(False)
+
+    def reset_bank_selection(self) -> None:
+        """
+        Restores the A/B live-bank buttons to their post-creation state --
+        Upper A and Lower A both active -- both visually and in the internal
+        active-bank tracking (``_upper_group_active`` / ``_lower_group_active``,
+        used e.g. by the Percussion masking on Upper B). Call this after a
+        successful Arduino reset, since the firmware always comes back up
+        with bank A live on both manuals.
+        """
+        self.unselect_all_upper_presets()
+        self.ua.set_active(True)
+        self._upper_group_active = "A"
+
+        self.unselect_all_lower_presets()
+        self.la.set_active(True)
+        self._lower_group_active = "A"
+
+    def destroy(self, destroyWindow: bool = True, destroySubWindows: bool = True) -> None:  # noqa: A003, N803
+        """
+        Overridden (not the native Qt ``QWidget.destroy`` behaviour) so the
+        controller's existing ``self.gui.destroy()`` shutdown call still
+        works unchanged: it quits the Qt application instead. Keeps the
+        base class's exact parameter names/defaults (unused here) purely so
+        this override's signature stays compatible with QWidget.destroy().
+        """
+        appli = QApplication.instance()
+        if appli is not None:
+            appli.quit()

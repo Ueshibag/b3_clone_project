@@ -1,0 +1,11 @@
+"Source:","/home/georges/Documents/KicadProjects/b3_clone_kicad/rpi_extension/rpi_extension.kicad_sch"
+"Date:","Mon 28 Aug 2023 07:33:18 PM CEST"
+"Tool:","Eeschema 7.0.7-7.0.7~ubuntu20.04.1"
+"Generator:","/usr/share/kicad/plugins/bom_csv_grouped_by_value.py"
+"Component Count:","5"
+
+"Collated Components:"
+
+"Item","Qty","Reference(s)","Value","LibPart","Footprint","Datasheet","DNP","Sim.Enable"
+"1","4","J1, J2, J3, J4","Conn_02x05_Odd_Even","Connector_Generic:Conn_02x05_Odd_Even","Connector_IDC:IDC-Header_2x05_P2.54mm_Horizontal","https://fr.farnell.com/wurth-elektronik/61201021721/fiche-male-90-10-broches-wrbhd/dp/1642023?MER=sy-me-pd-mi-acce","",""
+"2","1","J5","Raspberry_Pi_2_3","Connector:Raspberry_Pi_2_3","Connector_PinSocket_2.54mm:PinSocket_2x20_P2.54mm_Vertical","https://www.adafruit.com/product/4079","","0"

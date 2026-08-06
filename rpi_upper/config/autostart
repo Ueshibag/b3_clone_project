@@ -1,0 +1,1 @@
+wlr-randr --output DSI-2 --transform 180
