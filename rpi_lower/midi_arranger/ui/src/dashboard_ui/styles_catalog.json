@@ -1,0 +1,26 @@
+{
+  "families": {
+    "Blues & Soul": [
+      {
+        "id": "BarryDisco",
+        "name": "Barry Disco",
+        "instruments": [
+          "DRUMS",
+          "BASS",
+          "GUITAR",
+          "PIANO",
+          "STRINGS"
+        ]
+      },
+      {
+        "id": "Chicago12bar",
+        "name": "Chicago 12 Bar",
+        "instruments": [
+          "DRUMS",
+          "BASS",
+          "GUITAR"
+        ]
+      }
+    ]
+  }
+}

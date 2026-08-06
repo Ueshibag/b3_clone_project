@@ -1,0 +1,44 @@
+flowchart TB
+
+    DUE["Arduino Due\n(scan claviers + pédalier)\nMIDI Note On/Off"]
+
+    subgraph RPI1["RPi5 #1 — près du clavier supérieur"]
+        direction TB
+        PW1["PipeWire / pw-link\n(routage MIDI + audio)"]
+        BFREE["setBfree\n(moteur orgue Hammond)"]
+        ARR["Arrangeur C++\n- Détection d'accords\n- Moteur de styles/rythmes\n- Humanisation / variations\n- Séquenceur start/stop"]
+        SYNTH["Synthé accompagnement\n(FluidSynth / samples)\nbatterie, basse, guitare,\npiano, cordes"]
+        MIX["Mixage audio\n(graphe PipeWire)"]
+        DAC["IQaudio DAC+"]
+        OSCSRV["Serveur OSC\n(liblo)\nréception commandes\n+ envoi statut"]
+
+        PW1 --> BFREE
+        PW1 -->|zone clavier dédiée\naccords| ARR
+        ARR -->|MIDI généré| SYNTH
+        BFREE --> MIX
+        SYNTH --> MIX
+        MIX --> DAC
+        OSCSRV <--> ARR
+    end
+
+    subgraph RPI2["RPi5 #2 — près du clavier inférieur"]
+        direction TB
+        SCREEN["Écran officiel 7 pouces"]
+        UI["Interface PySide6\n- Start / Stop\n- Choix du style\n- Tempo\n- Activation instruments\n(batterie/basse/guitare/\npiano/cordes)\n- Affichage statut"]
+        OSCCLI["Client/Serveur OSC\n(python-osc ou liblo)"]
+
+        SCREEN --> UI
+        UI <--> OSCCLI
+    end
+
+    DUE -->|USB/Série MIDI| PW1
+
+    OSCSRV <-->|Ethernet\nOSC / UDP\ncommandes + statut| OSCCLI
+
+    DAC --> SPK["Sortie audio\n(ampli/haut-parleurs)"]
+
+    RPI1 ~~~ RPI2
+
+    style RPI1 fill:#eef5ff,stroke:#4a80c9
+    style RPI2 fill:#fff5ee,stroke:#c98a4a
+    style HW fill:#f0f0f0,stroke:#888

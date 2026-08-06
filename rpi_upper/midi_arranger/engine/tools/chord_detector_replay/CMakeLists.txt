@@ -1,0 +1,2 @@
+add_executable(chord_detector_replay src/main.cpp)
+target_link_libraries(chord_detector_replay PRIVATE style_library chord_detector)

@@ -1,0 +1,132 @@
+#include "chord_detector/chord_analyzer.hpp"
+
+#include <algorithm>
+
+namespace arranger::chord_detector {
+
+namespace {
+
+// Rôle harmonique d'un intervalle, déterminé à partir de sa valeur *littérale*
+// (pas réduite modulo 12) pour distinguer par exemple le 6 structurant d'un
+// accord "six" (intervalle 9) de la 13e optionnelle d'un "dom13" (intervalle 21).
+enum class IntervalRole { Root, Third, Fifth, SixthOrSeventh, Extension };
+
+IntervalRole classify_interval(std::uint8_t interval) {
+    switch (interval) {
+        case 0:
+            return IntervalRole::Root;
+        case 3:
+        case 4:
+            return IntervalRole::Third;
+        case 6:
+        case 7:
+        case 8:
+            return IntervalRole::Fifth;
+        case 9:   // sixte (accords "six"/"min6")
+        case 10:  // septième mineure
+        case 11:  // septième majeure
+            return IntervalRole::SixthOrSeventh;
+        default:  // 9e, 11e, 13e et leurs altérations : couleurs optionnelles
+            return IntervalRole::Extension;
+    }
+}
+
+double missing_penalty(IntervalRole role, const ScoringParams& params) {
+    switch (role) {
+        case IntervalRole::Root:
+            return params.missing_root_penalty;
+        case IntervalRole::Third:
+        case IntervalRole::SixthOrSeventh:
+            return params.missing_guide_tone_penalty;
+        case IntervalRole::Fifth:
+            return params.missing_fifth_penalty;
+        case IntervalRole::Extension:
+            return 0.0;  // notes de couleur : absence non pénalisée
+    }
+    return 0.0;
+}
+
+struct Candidate {
+    std::uint8_t root;
+    const ChordTemplate* tpl;
+    double score;
+};
+
+}  // namespace
+
+ChordAnalyzer::ChordAnalyzer(ChordTemplateLibrary library) : library_(std::move(library)) {}
+
+std::optional<Chord> ChordAnalyzer::analyze(
+    const std::set<std::uint8_t>& active_pitch_classes,
+    std::uint8_t bass_pitch_class,
+    const std::optional<Chord>& previous_chord) const {
+    if (active_pitch_classes.empty()) return std::nullopt;
+
+    // La basse participe pleinement au matching (elle est une note jouée
+    // comme les autres) : l'exclure casserait le cas le plus courant, où la
+    // basse joue justement la fondamentale de l'accord. La convention
+    // "Dm7/G" plutôt que "G7sus4" (voir docs/specs/spec_detecteur_accords.md
+    // §8.1) émerge naturellement de la pondération des templates -- pas d'un
+    // traitement spécial de la basse.
+    std::set<std::uint8_t> analysis_set = active_pitch_classes;
+    analysis_set.insert(bass_pitch_class);
+
+    const ScoringParams& params = library_.scoring_params();
+    std::optional<Candidate> best;
+
+    for (int root = 0; root < 12; ++root) {
+        for (const ChordTemplate& tpl : library_.templates()) {
+            double score = 0.0;
+
+            for (std::size_t idx = 0; idx < tpl.intervals.size(); ++idx) {
+                const std::uint8_t interval = tpl.intervals[idx];
+                const std::uint8_t pitch_class =
+                    static_cast<std::uint8_t>((root + interval) % 12);
+                const bool present = analysis_set.count(pitch_class) > 0;
+
+                if (present) {
+                    score += tpl.weights[idx];
+                } else {
+                    score -= missing_penalty(classify_interval(interval), params);
+                }
+            }
+
+            // Pénalité pour les notes actives que ce template n'explique pas.
+            for (std::uint8_t pc : analysis_set) {
+                const int rel = ((static_cast<int>(pc) - root) % 12 + 12) % 12;
+                const bool explained = std::any_of(
+                    tpl.intervals.begin(), tpl.intervals.end(),
+                    [&](std::uint8_t iv) { return (iv % 12) == rel; });
+                if (!explained) score -= params.foreign_note_penalty;
+            }
+
+            if (previous_chord.has_value() && previous_chord->root == root &&
+                previous_chord->quality == tpl.quality) {
+                score += params.continuity_bonus;
+            }
+
+            const bool better =
+                !best.has_value() || score > best->score ||
+                (score == best->score && tpl.intervals.size() < best->tpl->intervals.size());
+
+            if (better) {
+                best = Candidate{static_cast<std::uint8_t>(root), &tpl, score};
+            }
+        }
+    }
+
+    if (!best.has_value()) return std::nullopt;
+
+    // Score maximal théorique (tous les intervalles présents, sans bonus) :
+    // sert à normaliser la confiance entre 0 et 1 indépendamment de la taille
+    // du template retenu.
+    double max_possible = 0.0;
+    for (double w : best->tpl->weights) max_possible += w;
+
+    double confidence = max_possible > 0.0 ? best->score / max_possible : 0.0;
+    confidence = std::clamp(confidence, 0.0, 1.0);
+
+    return Chord{best->root, best->tpl->quality, bass_pitch_class, confidence};
+}
+
+}  // namespace arranger::chord_detector

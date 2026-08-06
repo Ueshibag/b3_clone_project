@@ -1,0 +1,32 @@
+{
+  "templates": [
+    { "quality": "maj",      "intervals": [0,4,7],           "weights": [3,3,1] },
+    { "quality": "maj7",     "intervals": [0,4,7,11],        "weights": [3,3,1,3] },
+    { "quality": "six",      "intervals": [0,4,7,9],         "weights": [3,3,1,2] },
+    { "quality": "dom7",     "intervals": [0,4,7,10],        "weights": [3,3,1,3] },
+    { "quality": "dom9",     "intervals": [0,4,7,10,14],     "weights": [3,3,1,3,1.5] },
+    { "quality": "dom13",    "intervals": [0,4,7,10,14,21],  "weights": [3,3,1,3,1,1] },
+    { "quality": "min",      "intervals": [0,3,7],           "weights": [3,3,1] },
+    { "quality": "min7",     "intervals": [0,3,7,10],        "weights": [3,3,1,3] },
+    { "quality": "min6",     "intervals": [0,3,7,9],         "weights": [3,3,1,2] },
+    { "quality": "minmaj7",  "intervals": [0,3,7,11],        "weights": [3,3,1,3] },
+    { "quality": "m7b5",     "intervals": [0,3,6,10],        "weights": [3,3,2,3] },
+    { "quality": "dim7",     "intervals": [0,3,6,9],         "weights": [3,3,2,2] },
+    { "quality": "aug",      "intervals": [0,4,8],           "weights": [3,3,2] },
+    { "quality": "sus4",     "intervals": [0,5,7],           "weights": [3,3,1] },
+    { "quality": "7sus4",    "intervals": [0,5,7,10],        "weights": [3,3,1,2.5] },
+    { "quality": "add9",     "intervals": [0,4,7,14],        "weights": [3,3,1,1.5] },
+    { "quality": "7b9",      "intervals": [0,4,7,10,13],     "weights": [3,3,1,3,1.5] },
+    { "quality": "7#9",      "intervals": [0,4,7,10,15],     "weights": [3,3,1,3,1.5] },
+    { "quality": "7#11",     "intervals": [0,4,7,10,18],     "weights": [3,3,1,3,1.2] },
+    { "quality": "7#5",      "intervals": [0,4,8,10],        "weights": [3,3,1.5,3] },
+    { "quality": "7b5",      "intervals": [0,4,6,10],        "weights": [3,3,1.5,3] }
+  ],
+  "scoring": {
+    "missing_root_penalty": 4.0,
+    "missing_guide_tone_penalty": 3.0,
+    "missing_fifth_penalty": 0.5,
+    "foreign_note_penalty": 1.5,
+    "continuity_bonus": 1.2
+  }
+}

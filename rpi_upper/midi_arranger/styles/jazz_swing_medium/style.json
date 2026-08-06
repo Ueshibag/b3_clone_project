@@ -1,0 +1,22 @@
+{
+  "id": "jazz_swing_medium",
+  "name": "Swing Medium",
+  "genre": "jazz",
+  "time_signature": "4/4",
+  "tempo_range": { "min": 100, "max": 180, "default": 132 },
+  "swing_ratio": 0.62,
+  "sections": {
+    "intro":  ["intro_a"],
+    "main":   ["main_a", "main_b"],
+    "fill":   ["fill_a", "fill_b"],
+    "break":  ["break_a"],
+    "ending": ["ending_a"]
+  },
+  "instruments": {
+    "drums":   { "channel": 10, "program": null, "soundfont_preset": "jazz_kit_brushes" },
+    "bass":    { "channel": 2,  "program": 33 },
+    "guitar":  { "channel": 3,  "program": 27 },
+    "piano":   { "channel": 4,  "program": 0 },
+    "strings": { "channel": 5,  "program": 49 }
+  }
+}

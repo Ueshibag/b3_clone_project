@@ -1,0 +1,32 @@
+{
+  "reference_chord": "Cmaj7",
+  "tracks": {
+    "drums": {
+      "mode": "absolute",
+      "humanize": {
+        "timing_jitter_ms": [-6, 6],
+        "velocity_jitter": [-10, 8],
+        "hihat_open_probability": 0.08
+      }
+    },
+    "bass": {
+      "mode": "chord_relative",
+      "default_role": "root",
+      "note_roles": { "36": "root", "43": "fifth", "40": "third" },
+      "humanize": {
+        "timing_jitter_ms": [-10, 6],
+        "velocity_jitter": [-8, 6],
+        "ghost_note_probability": 0.08
+      }
+    },
+    "piano": {
+      "mode": "chord_relative_voicing",
+      "voicing_style": "shell_3_7",
+      "humanize": {
+        "timing_jitter_ms": [-12, 12],
+        "velocity_jitter": [-10, 8],
+        "strum_spread_ms": [3, 10]
+      }
+    }
+  }
+}

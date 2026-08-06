@@ -1,0 +1,20 @@
+{
+  "id": "Chicago12bar",
+  "name": "Chicago 12 Bar",
+  "family": "Blues & Soul",
+  "genre": "blues",
+  "time_signature": "4/4",
+  "tempo_range": { "min": 90, "max": 160, "default": 124 },
+  "swing_ratio": 0.6,
+  "sections": {
+    "intro": ["intro_a", "intro_b", "intro_c"],
+    "main": ["main_a", "main_b", "main_c", "main_d"],
+    "fill": ["fill_aa", "fill_bb", "fill_cc", "fill_dd", "fill_ba"],
+    "ending": ["ending_a", "ending_b", "ending_c"]
+  },
+  "instruments": {
+    "drums":  { "channel": 9, "program": null, "soundfont_preset": "blues_kit" },
+    "bass":   { "channel": 1, "program": 17 },
+    "guitar": { "channel": 4, "program": 29 }
+  }
+}

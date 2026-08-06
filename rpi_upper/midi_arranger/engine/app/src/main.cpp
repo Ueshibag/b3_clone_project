@@ -1,0 +1,381 @@
+// Point d'entrée du moteur d'arrangeur (tourne sur RPi5 #1, à côté de
+// setBfree). Assemble les modules de engine/libs/ en une boucle temps réel
+// unique :
+//
+//   MIDI in (clavier inférieur) --> chord_detector
+//                                        |
+//   OSC in (dashboard) --> [état partagé, protégé par mutex]
+//                                        |
+//              transport_fsm --> pattern_sequencer --> humanize_engine
+//                                        |         (mutuellement exclusif)
+//                                        |                    |
+//                                        +------> audio_bridge <---- metronome
+//                                                       |
+//                                                   MIDI out
+//
+// Arrangeur et métronome sont mutuellement exclusifs (voir docs/specs/) :
+// démarrer l'un coupe l'autre net (pas d'ending gracieux), à la prochaine
+// mesure, au même tempo -- voir la logique de bascule dans la boucle
+// principale.
+//
+// Usage :
+//   arranger_engine --style <dossier_style> [--osc-port 9000]
+//                    [--lower-channel 1] [--status-host <ip>] [--status-port 9001]
+#include <atomic>
+#include <chrono>
+#include <csignal>
+#include <iostream>
+#include <map>
+#include <mutex>
+#include <optional>
+#include <thread>
+#include <type_traits>
+#include <variant>
+
+#include "audio_bridge/instrument_setup.hpp"
+#include "audio_bridge/realtime_note_scheduler.hpp"
+#include "chord_detector/chord_analyzer.hpp"
+#include "chord_detector/note_hold_tracker.hpp"
+#include "humanize_engine/humanize_engine.hpp"
+#include "metronome/bar_timing.hpp"
+#include "metronome/metronome.hpp"
+#include "midi_io/alsa_sequencer_port.hpp"
+#include "midi_io/input_dispatch.hpp"
+#include "osc_control/osc_server.hpp"
+#include "osc_control/osc_status_sender.hpp"
+#include "pattern_sequencer/pattern_sequencer.hpp"
+#include "style_library/style_loader.hpp"
+#include "transport_fsm/transport_fsm.hpp"
+
+using namespace arranger;
+using Clock = std::chrono::steady_clock;
+
+namespace {
+
+std::atomic<bool> g_running{true};
+void handle_signal(int) { g_running = false; }
+
+struct Config {
+    std::string style_dir;
+    int osc_port = 9000;
+    std::uint8_t lower_channel = 1;
+    std::string status_host = "127.0.0.1";
+    int status_port = 9001;
+};
+
+Config parse_args(int argc, char** argv) {
+    Config cfg;
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        auto next = [&]() -> std::string {
+            if (i + 1 >= argc) throw std::runtime_error("Argument manquant après " + arg);
+            return argv[++i];
+        };
+        if (arg == "--style") cfg.style_dir = next();
+        else if (arg == "--osc-port") cfg.osc_port = std::stoi(next());
+        else if (arg == "--lower-channel") cfg.lower_channel = static_cast<std::uint8_t>(std::stoi(next()));
+        else if (arg == "--status-host") cfg.status_host = next();
+        else if (arg == "--status-port") cfg.status_port = std::stoi(next());
+        else throw std::runtime_error("Argument inconnu: " + arg);
+    }
+    if (cfg.style_dir.empty()) throw std::runtime_error("--style <dossier> est requis");
+    return cfg;
+}
+
+// Extrait le nombre de temps par mesure depuis "4/4", "3/4"... (le
+// numérateur seul nous intéresse ici, pas la valeur de la noire).
+int beats_from_time_signature(const std::string& time_signature) {
+    auto slash = time_signature.find('/');
+    if (slash == std::string::npos) return 4;  // repli raisonnable
+    try {
+        return std::stoi(time_signature.substr(0, slash));
+    } catch (const std::exception&) {
+        return 4;
+    }
+}
+
+enum class PlaybackMode { Idle, Arranger, Metronome };
+
+// État partagé entre le thread OSC (liblo) et la boucle temps réel
+// principale -- protégé par un mutex, volontairement simple (pas de
+// structure lock-free) car les commandes utilisateur sont rares comparées
+// au taux de rafraîchissement de la boucle temps réel.
+struct SharedState {
+    std::mutex mutex;
+    double arranger_tempo_bpm = 120.0;
+
+    PlaybackMode mode = PlaybackMode::Idle;
+
+    // Bascule en attente (arrangeur<->métronome), déclenchée par une
+    // commande mais différée jusqu'au prochain début de mesure -- voir
+    // metronome::next_bar_boundary.
+    std::optional<Clock::time_point> pending_switch_time;
+    std::optional<PlaybackMode> pending_switch_target;
+    double pending_switch_tempo = 0.0;
+
+    // Référence temporelle nécessaire pour calculer le prochain début de
+    // mesure de l'arrangeur (mis à jour à chaque rendu de pattern).
+    Clock::time_point current_pattern_loop_start;
+};
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    Config config;
+    try {
+        config = parse_args(argc, argv);
+    } catch (const std::exception& e) {
+        std::cerr << "Erreur: " << e.what() << "\n";
+        std::cerr << "Usage: arranger_engine --style <dossier> [--osc-port 9000] "
+                     "[--lower-channel 1] [--status-host <ip>] [--status-port 9001]\n";
+        return 1;
+    }
+
+    std::signal(SIGINT, handle_signal);
+    std::signal(SIGTERM, handle_signal);
+
+    try {
+        style_library::Style style = style_library::StyleLoader::load_from_directory(config.style_dir);
+        std::cout << "Style chargé: " << style.name << " (" << style.id << ")\n";
+        const int arranger_beats_per_bar = beats_from_time_signature(style.time_signature);
+
+        SharedState shared;
+        shared.arranger_tempo_bpm = style.tempo_range.default_bpm;
+
+        // --- MIDI temps réel (nécessite un vrai sous-système ALSA -- voir
+        // AlsaSequencerPort pour la stratégie de validation manuelle).
+        midi_io::AlsaSequencerPort port("arranger_engine");
+
+        chord_detector::NoteHoldTracker chord_tracker(
+            chord_detector::ChordAnalyzer(chord_detector::ChordTemplateLibrary::built_in_default()));
+
+        pattern_sequencer::PatternSequencer sequencer(style);
+        humanize_engine::HumanizeEngine humanizer;
+        transport_fsm::TransportFSM transport(style);
+        audio_bridge::RealtimeNoteScheduler scheduler(port);
+        metronome::Metronome metronome_engine;
+        osc_control::OscStatusSender status_sender(config.status_host, config.status_port);
+
+        audio_bridge::configure_instruments(style, port);
+
+        // --- Serveur OSC : traduit les commandes du dashboard en actions.
+        // Le handler s'exécute sur le thread interne de liblo -- protégé par
+        // le mutex partagé.
+        osc_control::OscServer osc_server(
+            config.osc_port, [&](const osc_control::OscCommand& command) {
+                std::lock_guard<std::mutex> lock(shared.mutex);
+                std::visit(
+                    [&](auto&& cmd) {
+                        using T = std::decay_t<decltype(cmd)>;
+
+                        if constexpr (std::is_same_v<T, osc_control::StartCommand>) {
+                            if (shared.mode == PlaybackMode::Metronome) {
+                                // Bascule différée au prochain début de mesure du métronome,
+                                // au tempo hérité du métronome (voir décision utilisateur).
+                                auto boundary = metronome::next_bar_boundary(
+                                    metronome_engine.bar_reference_time(), metronome_engine.tempo_bpm(),
+                                    metronome::beats_per_bar(metronome_engine.meter()), Clock::now());
+                                shared.pending_switch_time = boundary;
+                                shared.pending_switch_target = PlaybackMode::Arranger;
+                                shared.pending_switch_tempo = metronome_engine.tempo_bpm();
+                            } else if (shared.mode == PlaybackMode::Idle) {
+                                transport.request_start();
+                                shared.mode = PlaybackMode::Arranger;
+                            }
+                            // Déjà en mode Arranger : rien à faire (StartCommand est déjà
+                            // un no-op dans transport_fsm si on joue déjà).
+                        } else if constexpr (std::is_same_v<T, osc_control::StopCommand>) {
+                            transport.request_stop();  // arrêt gracieux normal (ending), inchangé
+                        } else if constexpr (std::is_same_v<T, osc_control::FillCommand>) {
+                            transport.request_fill();
+                        } else if constexpr (std::is_same_v<T, osc_control::BreakCommand>) {
+                            transport.request_break();
+                        } else if constexpr (std::is_same_v<T, osc_control::SetTempoCommand>) {
+                            shared.arranger_tempo_bpm = cmd.bpm;
+                        } else if constexpr (std::is_same_v<T, osc_control::ToggleInstrumentCommand>) {
+                            sequencer.set_instrument_enabled(cmd.instrument_name, cmd.enabled);
+                        } else if constexpr (std::is_same_v<T, osc_control::SetInstrumentVolumeCommand>) {
+                            sequencer.set_instrument_volume(cmd.instrument_name, cmd.volume);
+                        } else if constexpr (std::is_same_v<T, osc_control::SetMasterVolumeCommand>) {
+                            sequencer.set_master_volume(cmd.volume);
+                        } else if constexpr (std::is_same_v<T, osc_control::SetChordSustainCommand>) {
+                            chord_tracker.set_sustain_mode(cmd.enabled);
+                        } else if constexpr (std::is_same_v<T, osc_control::SelectStyleCommand>) {
+                            // Changer de style à chaud (recharger Style, reconstruire
+                            // PatternSequencer/TransportFSM) est un incrément futur --
+                            // non géré ici pour garder cette boucle simple.
+                            std::cerr << "SelectStyleCommand non géré (incrément futur): "
+                                      << cmd.style_id << "\n";
+                        } else if constexpr (std::is_same_v<T, osc_control::MetronomeStartCommand>) {
+                            if (shared.mode == PlaybackMode::Arranger) {
+                                auto boundary = metronome::next_bar_boundary(
+                                    shared.current_pattern_loop_start, shared.arranger_tempo_bpm,
+                                    arranger_beats_per_bar, Clock::now());
+                                shared.pending_switch_time = boundary;
+                                shared.pending_switch_target = PlaybackMode::Metronome;
+                                shared.pending_switch_tempo = shared.arranger_tempo_bpm;
+                            } else if (shared.mode == PlaybackMode::Idle) {
+                                metronome_engine.start(Clock::now());
+                                shared.mode = PlaybackMode::Metronome;
+                            }
+                        } else if constexpr (std::is_same_v<T, osc_control::MetronomeStopCommand>) {
+                            if (shared.mode == PlaybackMode::Metronome) {
+                                if (auto off = metronome_engine.stop()) port.send_output(*off);
+                                shared.mode = PlaybackMode::Idle;
+                            }
+                        } else if constexpr (std::is_same_v<T, osc_control::SetMetronomeTempoCommand>) {
+                            metronome_engine.set_tempo_bpm(cmd.bpm);
+                        } else if constexpr (std::is_same_v<T, osc_control::SetMetronomeMeterCommand>) {
+                            metronome_engine.set_meter(cmd.beats_per_bar == 3 ? metronome::Meter::ThreeFour
+                                                                               : metronome::Meter::FourFour);
+                        }
+                    },
+                    command);
+            });
+
+        std::cout << "Serveur OSC en écoute sur le port " << config.osc_port << "\n";
+        std::cout << "Statut envoyé vers " << config.status_host << ":" << config.status_port << "\n";
+        std::cout << "Prêt. En attente de /arrangeur/start ou /arrangeur/metronome/start...\n";
+
+        Clock::time_point next_loop_boundary = Clock::now();
+        int last_reported_beat = -1;  // pour n'envoyer le statut que si le temps change
+        // Accord par défaut tant qu'aucun accord n'a encore été détecté au
+        // clavier : batterie/basse peuvent tout de même démarrer (chord_held
+        // sera false, donc piano/guitare/cordes resteront suspendus jusqu'à
+        // la première détection réelle -- voir docs/specs/ §8).
+        const chord_detector::Chord default_chord{0, chord_detector::ChordQuality::Maj, 0, 0.0};
+
+        while (g_running) {
+            const Clock::time_point now = Clock::now();
+
+            // 1. Ingestion MIDI temps réel -> détecteur d'accords (toujours
+            // actif, même en mode métronome, pour ne rien perdre au retour).
+            while (auto event = port.poll_input()) {
+                midi_io::dispatch_input_event(*event, config.lower_channel, chord_tracker);
+            }
+            if (auto chord_change = chord_tracker.poll(now)) {
+                status_sender.send_current_chord(chord_change->chord.to_string());
+            }
+
+            // 2. Bascule différée arrangeur<->métronome, si son heure est arrivée.
+            {
+                std::lock_guard<std::mutex> lock(shared.mutex);
+                if (shared.pending_switch_time && now >= *shared.pending_switch_time) {
+                    if (shared.mode == PlaybackMode::Arranger) {
+                        // Coupe net (pas d'ending) et annule tout ce qui restait en
+                        // file pour l'arrangeur -- voir RealtimeNoteScheduler::all_notes_off.
+                        scheduler.all_notes_off();
+                    } else if (shared.mode == PlaybackMode::Metronome) {
+                        if (auto off = metronome_engine.stop()) port.send_output(*off);
+                    }
+
+                    if (*shared.pending_switch_target == PlaybackMode::Metronome) {
+                        metronome_engine.set_tempo_bpm(shared.pending_switch_tempo);
+                        metronome_engine.start(*shared.pending_switch_time);
+                        shared.mode = PlaybackMode::Metronome;
+                    } else {
+                        shared.arranger_tempo_bpm = shared.pending_switch_tempo;
+                        transport.request_start();
+                        shared.mode = PlaybackMode::Arranger;
+                        next_loop_boundary = *shared.pending_switch_time;  // rendu immédiat au prochain tour
+                    }
+
+                    shared.pending_switch_time.reset();
+                    shared.pending_switch_target.reset();
+                }
+            }
+
+            // 3. Logique propre au mode actif.
+            PlaybackMode mode_snapshot;
+            {
+                std::lock_guard<std::mutex> lock(shared.mutex);
+                mode_snapshot = shared.mode;
+            }
+
+            if (mode_snapshot == PlaybackMode::Arranger && now >= next_loop_boundary) {
+                std::string pattern_id;
+                double tempo_bpm;
+                {
+                    std::lock_guard<std::mutex> lock(shared.mutex);
+                    pattern_id = transport.advance_to_next_pattern();
+                    tempo_bpm = shared.arranger_tempo_bpm;
+                }
+
+                if (!pattern_id.empty()) {
+                    const style_library::Pattern& pattern = style.pattern(pattern_id);
+                    const chord_detector::Chord chord = chord_tracker.current_chord().value_or(default_chord);
+                    const bool chord_held = chord_tracker.is_chord_held();
+
+                    auto rendered = sequencer.render(pattern_id, tempo_bpm, chord, chord_held);
+
+                    std::map<std::string, style_library::HumanizeParams> humanize_params;
+                    for (const auto& track : pattern.tracks) {
+                        humanize_params[track.instrument_name] = track.roles.humanize;
+                    }
+                    auto humanized = humanizer.humanize(rendered, humanize_params);
+
+                    scheduler.enqueue_render(humanized, now);
+                    {
+                        std::lock_guard<std::mutex> lock(shared.mutex);
+                        shared.current_pattern_loop_start = now;
+                    }
+                    status_sender.send_transport_state(pattern_id);
+                    status_sender.send_current_chord(chord.to_string());
+                    status_sender.send_tempo(tempo_bpm);
+
+                    const double ms_per_tick = 60000.0 / tempo_bpm / pattern.ticks_per_quarter_note;
+                    next_loop_boundary =
+                        now + std::chrono::duration_cast<Clock::duration>(
+                                  std::chrono::duration<double, std::milli>(pattern.length_ticks * ms_per_tick));
+                } else {
+                    next_loop_boundary = now + std::chrono::milliseconds(50);
+                }
+            } else if (mode_snapshot == PlaybackMode::Metronome) {
+                for (const auto& click : metronome_engine.tick(now)) port.send_output(click);
+            }
+
+            // 4. Suivi du temps courant dans la mesure (pilote les 4 LEDs du
+            // dashboard) -- même calcul pour les deux modes (voir
+            // metronome::current_beat_index), n'envoie que si ça change.
+            if (mode_snapshot == PlaybackMode::Arranger) {
+                Clock::time_point loop_start;
+                double tempo_bpm;
+                {
+                    std::lock_guard<std::mutex> lock(shared.mutex);
+                    loop_start = shared.current_pattern_loop_start;
+                    tempo_bpm = shared.arranger_tempo_bpm;
+                }
+                const int beat = metronome::current_beat_index(loop_start, tempo_bpm, arranger_beats_per_bar, now);
+                if (beat != last_reported_beat) {
+                    status_sender.send_current_beat(beat);
+                    last_reported_beat = beat;
+                }
+            } else if (mode_snapshot == PlaybackMode::Metronome) {
+                const int beat = metronome::current_beat_index(
+                    metronome_engine.bar_reference_time(), metronome_engine.tempo_bpm(),
+                    metronome::beats_per_bar(metronome_engine.meter()), now);
+                if (beat != last_reported_beat) {
+                    status_sender.send_current_beat(beat);
+                    last_reported_beat = beat;
+                }
+            } else {
+                last_reported_beat = -1;  // repart de zero au prochain demarrage
+            }
+
+            // 5. Émission des Note On/Off dont l'heure est arrivée (arrangeur).
+            scheduler.tick(now);
+
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+
+        std::cout << "\nArrêt demandé, extinction des notes actives...\n";
+        scheduler.all_notes_off();
+        if (auto off = metronome_engine.stop()) port.send_output(*off);
+
+    } catch (const std::exception& e) {
+        std::cerr << "Erreur fatale: " << e.what() << "\n";
+        return 1;
+    }
+
+    return 0;
+}

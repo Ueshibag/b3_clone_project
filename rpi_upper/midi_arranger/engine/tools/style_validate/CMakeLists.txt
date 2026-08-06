@@ -1,0 +1,2 @@
+add_executable(style_validate src/main.cpp)
+target_link_libraries(style_validate PRIVATE style_library chord_detector)

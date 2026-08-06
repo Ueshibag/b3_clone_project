@@ -1,0 +1,62 @@
+{
+  "reference_chord": "C7",
+  "tracks": {
+    "drums": {
+      "mode": "absolute",
+      "humanize": {
+        "timing_jitter_ms": [
+          -6,
+          6
+        ],
+        "velocity_jitter": [
+          -10,
+          8
+        ],
+        "hihat_open_probability": 0.05
+      }
+    },
+    "bass": {
+      "mode": "chord_relative",
+      "default_role": "root",
+      "note_roles": {
+        "36": "root",
+        "34": "seventh",
+        "31": "fifth"
+      },
+      "humanize": {
+        "timing_jitter_ms": [
+          -8,
+          5
+        ],
+        "velocity_jitter": [
+          -6,
+          5
+        ]
+      }
+    },
+    "guitar": {
+      "mode": "chord_relative",
+      "default_role": "root",
+      "note_roles": {
+        "55": "fifth",
+        "48": "root",
+        "54": "chord_tone_nearest",
+        "60": "root"
+      },
+      "humanize": {
+        "timing_jitter_ms": [
+          -10,
+          10
+        ],
+        "velocity_jitter": [
+          -8,
+          8
+        ],
+        "strum_spread_ms": [
+          2,
+          8
+        ]
+      }
+    }
+  }
+}

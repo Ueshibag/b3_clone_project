@@ -1,0 +1,24 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "desktop-debug",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/desktop-debug",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "rpi5-release",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/rpi5-release",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "desktop-debug", "configurePreset": "desktop-debug" },
+    { "name": "rpi5-release",  "configurePreset": "rpi5-release" }
+  ],
+  "testPresets": [
+    { "name": "desktop-debug", "configurePreset": "desktop-debug", "output": {"outputOnFailure": true} }
+  ]
+}
