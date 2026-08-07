@@ -25,6 +25,7 @@ from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QL
 from .vintage.theme import sc, vintage_font, PAL
 from .vintage.common_widgets import PlateTitle, RoundedIvoryFrame, AnthraciteBackground
 from .vintage.seven_segment import SevenSegmentDisplay
+from .vintage.dot_matrix import DotMatrixDisplay
 from .vintage.nav_display import NavigableDisplay
 from .vintage.control_buttons import GlyphButton, LabelButton, ButtonGroup
 from .vintage.led_indicator import BeatLedRow, LedIndicator
@@ -105,6 +106,21 @@ def _make_seven_segment(digits: int) -> SevenSegmentDisplay:
     return SevenSegmentDisplay(
         digits=digits,
         digit_min_size=(sc(DIGIT_MIN_SIZE[0]), sc(DIGIT_MIN_SIZE[1])),
+        margins=tuple(sc(m) for m in DIGIT_MARGINS),
+        spacing=sc(DIGIT_SPACING),
+    )
+
+
+# La matrice a points est visuellement plus dense (35 points/caractere) que
+# le 7-segments -- cellule legerement plus etroite pour un rendu equilibre
+# a cote de lui, meme hauteur (DIGIT_MIN_SIZE[1]) pour rester aligne.
+DOT_CELL_SIZE = (24, DIGIT_MIN_SIZE[1])
+
+
+def _make_dot_matrix(chars: int) -> DotMatrixDisplay:
+    return DotMatrixDisplay(
+        chars=chars,
+        cell_size=(sc(DOT_CELL_SIZE[0]), sc(DOT_CELL_SIZE[1])),
         margins=tuple(sc(m) for m in DIGIT_MARGINS),
         spacing=sc(DIGIT_SPACING),
     )
@@ -268,7 +284,7 @@ class ArrangerWindow(QWidget):
         # alignee sur ARRANGER -- memes dimensions de chiffre que tempo_display
         # (memes DIGIT_MIN_SIZE/MARGINS/SPACING, chiffres a taille fixe donc
         # garantie identique, voir seven_segment.py) --------------------------
-        self.section_display = _make_seven_segment(7)
+        self.section_display = _make_dot_matrix(7)
         section_row = QHBoxLayout()
         section_row.setContentsMargins(0, 0, 0, 0)
         # Decalage mesure empiriquement pour que le CENTRE de section_display
@@ -276,7 +292,7 @@ class ArrangerWindow(QWidget):
         # gauche -- section_display est plus large, 7 chiffres contre 3),
         # sans modifier tempo_row : verifie par mesure directe (mapTo),
         # pas suppose.
-        section_row.addSpacing(sc(80))
+        section_row.addSpacing(sc(97))
         section_row.addWidget(self.section_display)
         section_row.addStretch(1)
         grid.addLayout(section_row, 2, 1, alignment=Qt.AlignmentFlag.AlignLeft)
@@ -347,8 +363,8 @@ class ArrangerWindow(QWidget):
         layout.addSpacing(sc(34))  # descend l'affichage -- de la place en hauteur
 
         self.family_nav = NavigableDisplay(
-            self._families, digits=15,
-            digit_min_size=DIGIT_MIN_SIZE, margins=DIGIT_MARGINS, spacing=DIGIT_SPACING,
+            self._families, digits=15, use_dot_matrix=True,
+            digit_min_size=DOT_CELL_SIZE, margins=DIGIT_MARGINS, spacing=DIGIT_SPACING,
         )
         self.family_nav.changed.connect(self._on_family_changed)
         layout.addWidget(self.family_nav, 0, Qt.AlignmentFlag.AlignLeft)
@@ -356,8 +372,8 @@ class ArrangerWindow(QWidget):
         layout.addSpacing(sc(34))  # espace net entre les deux rangees d'afficheurs
 
         self.style_nav = NavigableDisplay(
-            [], digits=15,
-            digit_min_size=DIGIT_MIN_SIZE, margins=DIGIT_MARGINS, spacing=DIGIT_SPACING,
+            [], digits=15, use_dot_matrix=True,
+            digit_min_size=DOT_CELL_SIZE, margins=DIGIT_MARGINS, spacing=DIGIT_SPACING,
         )
         self.style_nav.changed.connect(self._on_style_changed)
         layout.addWidget(self.style_nav, 0, Qt.AlignmentFlag.AlignLeft)

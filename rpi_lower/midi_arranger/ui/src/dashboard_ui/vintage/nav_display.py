@@ -18,13 +18,16 @@ from PySide6.QtWidgets import QWidget, QHBoxLayout
 from .theme import sc
 from .control_buttons import GlyphButton
 from .seven_segment import SevenSegmentDisplay
+from .dot_matrix import DotMatrixDisplay
 
 
 class NavigableDisplay(QWidget):
     """
-    Affiche items[current_index] sur un SevenSegmentDisplay de `digits`
-    caractères, avec deux boutons < > pour naviguer (rotation, pas de butée
-    en fin de liste -- boucle naturellement).
+    Affiche items[current_index] sur un afficheur de `digits` caractères
+    (7-segments par défaut, ou matrice à points via `use_dot_matrix=True` --
+    utile pour du texte libre, ex. noms de style, que le 7-segments ne peut
+    pas toujours représenter fidèlement), avec deux boutons < > pour naviguer
+    (rotation, pas de butée en fin de liste -- boucle naturellement).
 
     `on_change(new_index)` est appelé après chaque navigation.
     """
@@ -34,6 +37,7 @@ class NavigableDisplay(QWidget):
     def __init__(self, items: Sequence[str], digits: int = 12,
                  caption: str = "", digit_min_size: tuple[int, int] = (18, 34),
                  margins: tuple[int, int, int, int] = (6, 5, 6, 5), spacing: int = 2,
+                 use_dot_matrix: bool = False,
                  parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._items: list[str] = list(items)
@@ -45,10 +49,16 @@ class NavigableDisplay(QWidget):
 
         self._btn_prev = GlyphButton("chevron_left", size=(64, 64))
         self._btn_next = GlyphButton("chevron_right", size=(64, 64))
-        self._display = SevenSegmentDisplay(
-            digits=digits, digit_min_size=(sc(digit_min_size[0]), sc(digit_min_size[1])),
-            margins=tuple(sc(m) for m in margins), spacing=sc(spacing),
-        )
+        if use_dot_matrix:
+            self._display = DotMatrixDisplay(
+                chars=digits, cell_size=(sc(digit_min_size[0]), sc(digit_min_size[1])),
+                margins=tuple(sc(m) for m in margins), spacing=sc(spacing),
+            )
+        else:
+            self._display = SevenSegmentDisplay(
+                digits=digits, digit_min_size=(sc(digit_min_size[0]), sc(digit_min_size[1])),
+                margins=tuple(sc(m) for m in margins), spacing=sc(spacing),
+            )
 
         self._btn_prev.clicked.connect(self._go_previous)
         self._btn_next.clicked.connect(self._go_next)
