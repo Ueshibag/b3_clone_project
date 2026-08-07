@@ -220,7 +220,9 @@ class ArrangerWindow(QWidget):
         self._on_family_changed(0)  # peuple le sélecteur de style + les instruments
         self._refresh_tempo_display()
         self.set_current_section("")  # rien tant que rien ne joue
+        self.chord_display.set_text("")  # rien tant qu'aucun accord detecte
 
+        self.osc.chord_changed.connect(self.chord_display.set_text)
         self.osc.start_listening()
 
     def closeEvent(self, event) -> None:  # noqa: N802 (override Qt)
@@ -378,7 +380,7 @@ class ArrangerWindow(QWidget):
         self.style_nav.changed.connect(self._on_style_changed)
         layout.addWidget(self.style_nav, 0, Qt.AlignmentFlag.AlignLeft)
 
-        layout.addSpacing(sc(20))
+        layout.addSpacing(sc(34))  # meme espacement qu'entre les rangees precedentes
 
         sustain_row = QHBoxLayout()
         sustain_row.addStretch(1)
@@ -387,6 +389,11 @@ class ArrangerWindow(QWidget):
         self.chord_sustain_btn = LabelButton("CHORD SUST.", size=(150, CONTROL_HEIGHT), font_size=13)
         self.chord_sustain_btn.clicked.connect(self._on_chord_sustain_clicked)
         sustain_row.addWidget(self.chord_sustain_btn)
+        sustain_row.addSpacing(sc(14))
+        # 12 caracteres : marge confortable pour les accords de jazz complexes
+        # ("Dbmaj7#11", tronque si besoin -- voir DotMatrixDisplay.set_text).
+        self.chord_display = _make_dot_matrix(12)
+        sustain_row.addWidget(self.chord_display)
         sustain_row.addStretch(1)
         layout.addLayout(sustain_row)
 
