@@ -393,7 +393,6 @@ int main(int argc, char** argv) {
                         // qui ne s'arretent jamais cote dashboard).
                         if (shared.transport->is_stopped()) {
                             status_sender.send_transport_state("");  // eteint l'afficheur de section cote dashboard
-                            status_sender.send_current_beat(-1);     // eteint les 4 LEDs de battement
                             shared.mode = PlaybackMode::Idle;
                         }
                         next_loop_boundary = now + std::chrono::milliseconds(50);
@@ -406,7 +405,18 @@ int main(int argc, char** argv) {
             // 4. Suivi du temps courant dans la mesure (pilote les 4 LEDs du
             // dashboard) -- même calcul pour les deux modes (voir
             // metronome::current_beat_index), n'envoie que si ça change.
-            if (mode_snapshot == PlaybackMode::Arranger) {
+            // Relit shared.mode a neuf (pas mode_snapshot, capture avant
+            // l'etape 3 -- qui peut avoir bascule le mode a Idle dans la
+            // meme iteration, ex. fin d'Ending) : sinon cette etape agirait
+            // sur un mode perime et enverrait un vrai temps juste apres
+            // l'extinction demandee ci-dessus, l'ecrasant silencieusement.
+            PlaybackMode mode_for_beat;
+            {
+                std::lock_guard<std::mutex> lock(shared.mutex);
+                mode_for_beat = shared.mode;
+            }
+
+            if (mode_for_beat == PlaybackMode::Arranger) {
                 Clock::time_point loop_start;
                 double tempo_bpm;
                 int beats_per_bar;
@@ -421,7 +431,7 @@ int main(int argc, char** argv) {
                     status_sender.send_current_beat(beat);
                     last_reported_beat = beat;
                 }
-            } else if (mode_snapshot == PlaybackMode::Metronome) {
+            } else if (mode_for_beat == PlaybackMode::Metronome) {
                 const int beat = metronome::current_beat_index(
                     metronome_engine.bar_reference_time(), metronome_engine.tempo_bpm(),
                     metronome::beats_per_bar(metronome_engine.meter()), now);
@@ -429,8 +439,12 @@ int main(int argc, char** argv) {
                     status_sender.send_current_beat(beat);
                     last_reported_beat = beat;
                 }
-            } else {
-                last_reported_beat = -1;  // repart de zero au prochain demarrage
+            } else if (last_reported_beat != -1) {
+                // Idle : eteint les 4 LEDs de battement, une seule fois
+                // (jusqu'au prochain vrai demarrage qui remettra a jour
+                // last_reported_beat avec un temps reel).
+                status_sender.send_current_beat(-1);
+                last_reported_beat = -1;
             }
 
             // 5. Émission des Note On/Off dont l'heure est arrivée (arrangeur).
