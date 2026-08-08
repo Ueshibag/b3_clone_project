@@ -18,14 +18,29 @@
 // mesure, au même tempo -- voir la logique de bascule dans la boucle
 // principale.
 //
+// Changement de style à chaud (SelectStyleCommand) : style/sequencer/
+// transport sont détenus par des unique_ptr, reconstruits ensemble et
+// échangés atomiquement sous shared.mutex -- jamais mutés en place, pour
+// éviter toute référence pendante. La boucle temps réel tient ce même
+// mutex chaque fois qu'elle déréférence ces pointeurs (pas seulement pour
+// les champs de SharedState), afin qu'aucune des deux threads ne puisse
+// lire un objet en cours de remplacement par l'autre.
+//
+// Simplification assumée, préexistante à cet incrément : `scheduler` et
+// `port` eux-mêmes ne sont pas protégés par ce mutex (appelés depuis les
+// deux threads sans verrou dédié) -- à durcir si ça devient un problème
+// observable, hors périmètre de cet incrément.
+//
 // Usage :
 //   arranger_engine --style <dossier_style> [--osc-port 9000]
 //                    [--lower-channel 1] [--status-host <ip>] [--status-port 9001]
 #include <atomic>
 #include <chrono>
 #include <csignal>
+#include <filesystem>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <thread>
@@ -100,6 +115,10 @@ enum class PlaybackMode { Idle, Arranger, Metronome };
 // principale -- protégé par un mutex, volontairement simple (pas de
 // structure lock-free) car les commandes utilisateur sont rares comparées
 // au taux de rafraîchissement de la boucle temps réel.
+//
+// style/sequencer/transport vivent ici (pas en variables locales de main())
+// precisement parce qu'ils doivent pouvoir etre remplaces ensemble, sous ce
+// meme mutex, depuis le thread OSC (SelectStyleCommand).
 struct SharedState {
     std::mutex mutex;
     double arranger_tempo_bpm = 120.0;
@@ -116,6 +135,10 @@ struct SharedState {
     // Référence temporelle nécessaire pour calculer le prochain début de
     // mesure de l'arrangeur (mis à jour à chaque rendu de pattern).
     Clock::time_point current_pattern_loop_start;
+
+    std::unique_ptr<style_library::Style> style;
+    std::unique_ptr<pattern_sequencer::PatternSequencer> sequencer;
+    std::unique_ptr<transport_fsm::TransportFSM> transport;
 };
 
 }  // namespace
@@ -135,12 +158,16 @@ int main(int argc, char** argv) {
     std::signal(SIGTERM, handle_signal);
 
     try {
-        style_library::Style style = style_library::StyleLoader::load_from_directory(config.style_dir);
-        std::cout << "Style chargé: " << style.name << " (" << style.id << ")\n";
-        const int arranger_beats_per_bar = beats_from_time_signature(style.time_signature);
+        // Dossier parent de --style : c'est la ou SelectStyleCommand ira
+        // chercher un style par son id (ex. styles_root/BarryDisco).
+        const std::filesystem::path styles_root =
+            std::filesystem::path(config.style_dir).parent_path();
 
         SharedState shared;
-        shared.arranger_tempo_bpm = style.tempo_range.default_bpm;
+        shared.style = std::make_unique<style_library::Style>(
+            style_library::StyleLoader::load_from_directory(config.style_dir));
+        std::cout << "Style chargé: " << shared.style->name << " (" << shared.style->id << ")\n";
+        shared.arranger_tempo_bpm = shared.style->tempo_range.default_bpm;
 
         // --- MIDI temps réel (nécessite un vrai sous-système ALSA -- voir
         // AlsaSequencerPort pour la stratégie de validation manuelle).
@@ -149,14 +176,14 @@ int main(int argc, char** argv) {
         chord_detector::NoteHoldTracker chord_tracker(
             chord_detector::ChordAnalyzer(chord_detector::ChordTemplateLibrary::built_in_default()));
 
-        pattern_sequencer::PatternSequencer sequencer(style);
+        shared.sequencer = std::make_unique<pattern_sequencer::PatternSequencer>(*shared.style);
+        shared.transport = std::make_unique<transport_fsm::TransportFSM>(*shared.style);
         humanize_engine::HumanizeEngine humanizer;
-        transport_fsm::TransportFSM transport(style);
         audio_bridge::RealtimeNoteScheduler scheduler(port);
         metronome::Metronome metronome_engine;
         osc_control::OscStatusSender status_sender(config.status_host, config.status_port);
 
-        audio_bridge::configure_instruments(style, port);
+        audio_bridge::configure_instruments(*shared.style, port);
 
         // --- Serveur OSC : traduit les commandes du dashboard en actions.
         // Le handler s'exécute sur le thread interne de liblo -- protégé par
@@ -179,38 +206,67 @@ int main(int argc, char** argv) {
                                 shared.pending_switch_target = PlaybackMode::Arranger;
                                 shared.pending_switch_tempo = metronome_engine.tempo_bpm();
                             } else if (shared.mode == PlaybackMode::Idle) {
-                                transport.request_start();
+                                shared.transport->request_start();
                                 shared.mode = PlaybackMode::Arranger;
                             }
                             // Déjà en mode Arranger : rien à faire (StartCommand est déjà
                             // un no-op dans transport_fsm si on joue déjà).
                         } else if constexpr (std::is_same_v<T, osc_control::StopCommand>) {
-                            transport.request_stop();  // arrêt gracieux normal (ending), inchangé
+                            shared.transport->request_stop();  // arrêt gracieux normal (ending), inchangé
                         } else if constexpr (std::is_same_v<T, osc_control::FillCommand>) {
-                            transport.request_fill();
+                            shared.transport->request_fill();
                         } else if constexpr (std::is_same_v<T, osc_control::BreakCommand>) {
-                            transport.request_break();
+                            shared.transport->request_break();
                         } else if constexpr (std::is_same_v<T, osc_control::SetTempoCommand>) {
                             shared.arranger_tempo_bpm = cmd.bpm;
                         } else if constexpr (std::is_same_v<T, osc_control::ToggleInstrumentCommand>) {
-                            sequencer.set_instrument_enabled(cmd.instrument_name, cmd.enabled);
+                            shared.sequencer->set_instrument_enabled(cmd.instrument_name, cmd.enabled);
                         } else if constexpr (std::is_same_v<T, osc_control::SetInstrumentVolumeCommand>) {
-                            sequencer.set_instrument_volume(cmd.instrument_name, cmd.volume);
+                            shared.sequencer->set_instrument_volume(cmd.instrument_name, cmd.volume);
                         } else if constexpr (std::is_same_v<T, osc_control::SetMasterVolumeCommand>) {
-                            sequencer.set_master_volume(cmd.volume);
+                            shared.sequencer->set_master_volume(cmd.volume);
                         } else if constexpr (std::is_same_v<T, osc_control::SetChordSustainCommand>) {
                             chord_tracker.set_sustain_mode(cmd.enabled);
                         } else if constexpr (std::is_same_v<T, osc_control::SelectStyleCommand>) {
-                            // Changer de style à chaud (recharger Style, reconstruire
-                            // PatternSequencer/TransportFSM) est un incrément futur --
-                            // non géré ici pour garder cette boucle simple.
-                            std::cerr << "SelectStyleCommand non géré (incrément futur): "
-                                      << cmd.style_id << "\n";
+                            if (cmd.style_id == shared.style->id) {
+                                std::cout << "Style déjà actif: " << cmd.style_id << " (rien à faire)\n";
+                            } else {
+                                try {
+                                    const std::filesystem::path new_style_path = styles_root / cmd.style_id;
+                                    auto new_style = std::make_unique<style_library::Style>(
+                                        style_library::StyleLoader::load_from_directory(new_style_path.string()));
+                                    auto new_sequencer = std::make_unique<pattern_sequencer::PatternSequencer>(*new_style);
+                                    auto new_transport = std::make_unique<transport_fsm::TransportFSM>(*new_style);
+
+                                    // Coupe net l'arrangeur en cours si actif -- continuer a
+                                    // jouer l'ancien style avec le nouveau sequencer n'aurait
+                                    // pas de sens. Le metronome, lui, n'est pas concerne par
+                                    // un changement de style : on ne le touche pas.
+                                    if (shared.mode == PlaybackMode::Arranger) {
+                                        scheduler.all_notes_off();
+                                        shared.mode = PlaybackMode::Idle;
+                                    }
+
+                                    shared.style = std::move(new_style);
+                                    shared.sequencer = std::move(new_sequencer);
+                                    shared.transport = std::move(new_transport);
+                                    shared.arranger_tempo_bpm = shared.style->tempo_range.default_bpm;
+
+                                    audio_bridge::configure_instruments(*shared.style, port);
+
+                                    std::cout << "Style changé à chaud: " << shared.style->name
+                                              << " (" << shared.style->id << ")\n";
+                                } catch (const std::exception& e) {
+                                    std::cerr << "Échec du changement de style vers \"" << cmd.style_id
+                                              << "\": " << e.what() << " -- style précédent conservé.\n";
+                                }
+                            }
                         } else if constexpr (std::is_same_v<T, osc_control::MetronomeStartCommand>) {
                             if (shared.mode == PlaybackMode::Arranger) {
+                                const int beats_per_bar = beats_from_time_signature(shared.style->time_signature);
                                 auto boundary = metronome::next_bar_boundary(
                                     shared.current_pattern_loop_start, shared.arranger_tempo_bpm,
-                                    arranger_beats_per_bar, Clock::now());
+                                    beats_per_bar, Clock::now());
                                 shared.pending_switch_time = boundary;
                                 shared.pending_switch_target = PlaybackMode::Metronome;
                                 shared.pending_switch_tempo = shared.arranger_tempo_bpm;
@@ -275,7 +331,7 @@ int main(int argc, char** argv) {
                         shared.mode = PlaybackMode::Metronome;
                     } else {
                         shared.arranger_tempo_bpm = shared.pending_switch_tempo;
-                        transport.request_start();
+                        shared.transport->request_start();
                         shared.mode = PlaybackMode::Arranger;
                         next_loop_boundary = *shared.pending_switch_time;  // rendu immédiat au prochain tour
                     }
@@ -285,7 +341,11 @@ int main(int argc, char** argv) {
                 }
             }
 
-            // 3. Logique propre au mode actif.
+            // 3. Logique propre au mode actif -- tout le pipeline de rendu
+            // (pattern_id jusqu'a l'enqueue) reste sous verrou : style/
+            // sequencer/transport peuvent etre remplaces par le thread OSC
+            // (SelectStyleCommand) a tout instant, il ne faut jamais les
+            // dereferencer hors verrou.
             PlaybackMode mode_snapshot;
             {
                 std::lock_guard<std::mutex> lock(shared.mutex);
@@ -293,52 +353,51 @@ int main(int argc, char** argv) {
             }
 
             if (mode_snapshot == PlaybackMode::Arranger && now >= next_loop_boundary) {
-                std::string pattern_id;
-                double tempo_bpm;
-                {
-                    std::lock_guard<std::mutex> lock(shared.mutex);
-                    pattern_id = transport.advance_to_next_pattern();
-                    tempo_bpm = shared.arranger_tempo_bpm;
-                }
+                std::lock_guard<std::mutex> lock(shared.mutex);
+                // Une bascule a pu survenir entre le snapshot ci-dessus et
+                // ici (rare vu la frequence de boucle) -- on ne re-agit que
+                // si on est toujours effectivement en mode Arranger.
+                if (shared.mode == PlaybackMode::Arranger) {
+                    const std::string pattern_id = shared.transport->advance_to_next_pattern();
+                    const double tempo_bpm = shared.arranger_tempo_bpm;
 
-                if (!pattern_id.empty()) {
-                    const style_library::Pattern& pattern = style.pattern(pattern_id);
-                    const chord_detector::Chord chord = chord_tracker.current_chord().value_or(default_chord);
-                    const bool chord_held = chord_tracker.is_chord_held();
+                    if (!pattern_id.empty()) {
+                        const style_library::Pattern& pattern = shared.style->pattern(pattern_id);
+                        const chord_detector::Chord chord = chord_tracker.current_chord().value_or(default_chord);
+                        const bool chord_held = chord_tracker.is_chord_held();
 
-                    auto rendered = sequencer.render(pattern_id, tempo_bpm, chord, chord_held);
+                        auto rendered = shared.sequencer->render(pattern_id, tempo_bpm, chord, chord_held);
 
-                    std::map<std::string, style_library::HumanizeParams> humanize_params;
-                    for (const auto& track : pattern.tracks) {
-                        humanize_params[track.instrument_name] = track.roles.humanize;
-                    }
-                    auto humanized = humanizer.humanize(rendered, humanize_params);
+                        std::map<std::string, style_library::HumanizeParams> humanize_params;
+                        for (const auto& track : pattern.tracks) {
+                            humanize_params[track.instrument_name] = track.roles.humanize;
+                        }
+                        auto humanized = humanizer.humanize(rendered, humanize_params);
 
-                    scheduler.enqueue_render(humanized, now);
-                    {
-                        std::lock_guard<std::mutex> lock(shared.mutex);
+                        scheduler.enqueue_render(humanized, now);
                         shared.current_pattern_loop_start = now;
-                    }
-                    status_sender.send_transport_state(pattern_id);
-                    status_sender.send_current_chord(chord.to_string());
-                    status_sender.send_tempo(tempo_bpm);
 
-                    const double ms_per_tick = 60000.0 / tempo_bpm / pattern.ticks_per_quarter_note;
-                    next_loop_boundary =
-                        now + std::chrono::duration_cast<Clock::duration>(
-                                  std::chrono::duration<double, std::milli>(pattern.length_ticks * ms_per_tick));
-                } else {
-                    // Plus rien a jouer (Ending termine) -- repasser a Idle,
-                    // sinon l'etape 4 ci-dessous continuerait a calculer un
-                    // temps courant a partir d'une reference figee, qui
-                    // boucle indefiniment par calcul modulo (LEDs de battement
-                    // qui ne s'arretent jamais cote dashboard).
-                    if (transport.is_stopped()) {
-                        status_sender.send_transport_state("");  // eteint l'afficheur de section cote dashboard
-                        std::lock_guard<std::mutex> lock(shared.mutex);
-                        shared.mode = PlaybackMode::Idle;
+                        status_sender.send_transport_state(pattern_id);
+                        status_sender.send_current_chord(chord.to_string());
+                        status_sender.send_tempo(tempo_bpm);
+
+                        const double ms_per_tick = 60000.0 / tempo_bpm / pattern.ticks_per_quarter_note;
+                        next_loop_boundary =
+                            now + std::chrono::duration_cast<Clock::duration>(
+                                      std::chrono::duration<double, std::milli>(pattern.length_ticks * ms_per_tick));
+                    } else {
+                        // Plus rien a jouer (Ending termine) -- repasser a Idle,
+                        // sinon l'etape 4 ci-dessous continuerait a calculer un
+                        // temps courant a partir d'une reference figee, qui
+                        // boucle indefiniment par calcul modulo (LEDs de battement
+                        // qui ne s'arretent jamais cote dashboard).
+                        if (shared.transport->is_stopped()) {
+                            status_sender.send_transport_state("");  // eteint l'afficheur de section cote dashboard
+                            status_sender.send_current_beat(-1);     // eteint les 4 LEDs de battement
+                            shared.mode = PlaybackMode::Idle;
+                        }
+                        next_loop_boundary = now + std::chrono::milliseconds(50);
                     }
-                    next_loop_boundary = now + std::chrono::milliseconds(50);
                 }
             } else if (mode_snapshot == PlaybackMode::Metronome) {
                 for (const auto& click : metronome_engine.tick(now)) port.send_output(click);
@@ -350,12 +409,14 @@ int main(int argc, char** argv) {
             if (mode_snapshot == PlaybackMode::Arranger) {
                 Clock::time_point loop_start;
                 double tempo_bpm;
+                int beats_per_bar;
                 {
                     std::lock_guard<std::mutex> lock(shared.mutex);
                     loop_start = shared.current_pattern_loop_start;
                     tempo_bpm = shared.arranger_tempo_bpm;
+                    beats_per_bar = beats_from_time_signature(shared.style->time_signature);
                 }
-                const int beat = metronome::current_beat_index(loop_start, tempo_bpm, arranger_beats_per_bar, now);
+                const int beat = metronome::current_beat_index(loop_start, tempo_bpm, beats_per_bar, now);
                 if (beat != last_reported_beat) {
                     status_sender.send_current_beat(beat);
                     last_reported_beat = beat;
