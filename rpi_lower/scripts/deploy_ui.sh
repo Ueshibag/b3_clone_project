@@ -12,6 +12,10 @@ RPI2_TARGET="${RPI2_USER}@${RPI2_HOST}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 UI_DIR="$SCRIPT_DIR/../midi_arranger/ui"
 
+# rsync ne cree pas plusieurs niveaux de dossiers manquants cote distant --
+# necessaire au tout premier deploiement sur un Pi vierge.
+ssh "${RPI2_TARGET}" "mkdir -p ~/midi_arranger/ui"
+
 rsync -av --exclude .venv --exclude .git --exclude __pycache__ --exclude .pytest_cache \
     "$UI_DIR/" "${RPI2_TARGET}:~/midi_arranger/ui/"
 ssh "${RPI2_TARGET}" "cd ~/midi_arranger/ui && python3 -m venv .venv && .venv/bin/pip install -e .[dev]"
