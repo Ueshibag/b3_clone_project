@@ -328,6 +328,16 @@ int main(int argc, char** argv) {
                         now + std::chrono::duration_cast<Clock::duration>(
                                   std::chrono::duration<double, std::milli>(pattern.length_ticks * ms_per_tick));
                 } else {
+                    // Plus rien a jouer (Ending termine) -- repasser a Idle,
+                    // sinon l'etape 4 ci-dessous continuerait a calculer un
+                    // temps courant a partir d'une reference figee, qui
+                    // boucle indefiniment par calcul modulo (LEDs de battement
+                    // qui ne s'arretent jamais cote dashboard).
+                    if (transport.is_stopped()) {
+                        status_sender.send_transport_state("");  // eteint l'afficheur de section cote dashboard
+                        std::lock_guard<std::mutex> lock(shared.mutex);
+                        shared.mode = PlaybackMode::Idle;
+                    }
                     next_loop_boundary = now + std::chrono::milliseconds(50);
                 }
             } else if (mode_snapshot == PlaybackMode::Metronome) {
