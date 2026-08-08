@@ -352,6 +352,11 @@ class ArrangerWindow(QWidget):
         layout.addLayout(grid)
         layout.addStretch(1)
 
+        # Contenu entierement statique (jamais affecte par le style choisi),
+        # mais verrouille explicitement par securite -- voir la meme logique
+        # dans _build_arranger_panel pour le pourquoi.
+        frame.setFixedHeight(frame.sizeHint().height())
+
         return frame
 
     # --- Panneau STYLE (bas gauche) -----------------------------------------
@@ -398,6 +403,9 @@ class ArrangerWindow(QWidget):
         layout.addLayout(sustain_row)
 
         layout.addStretch(1)
+        # Contenu entierement statique, verrouille par securite (voir
+        # _build_arranger_panel pour le pourquoi).
+        frame.setFixedHeight(frame.sizeHint().height())
         return frame
 
     # --- Panneau ARRANGER / VOLUME (bas droite) -----------------------------
@@ -425,6 +433,30 @@ class ArrangerWindow(QWidget):
         master_row.addWidget(master_label)
         master_row.addWidget(self.master_volume, 1)
         outer.addLayout(master_row)
+
+        # Hauteur fixe, calculee pour le nombre maximum d'instruments present
+        # dans N'IMPORTE QUEL style du catalogue (pas seulement celui affiche
+        # actuellement) -- sinon changer de style (donc de nombre de lignes)
+        # fait varier la hauteur naturelle de ce panneau, et par ricochet
+        # celle des deux autres (tous partagent la meme mise en page globale).
+        # Mesuree via une sonde temporaire plutot que calculee a la main a
+        # partir des marges/espacements (fragile, difficile a tenir a jour) :
+        # on laisse Qt lui-meme dire quelle hauteur le cas le plus charge
+        # exige, une fois, puis on verrouille dessus.
+        max_instruments = max(
+            (len(instruments) for styles in self._catalog.values()
+             for (_id, _name, instruments) in styles),
+            default=3,
+        )
+        probe_rows = [_InstrumentRow(f"_probe{i}", self.osc, initial_volume=0)
+                      for i in range(max_instruments)]
+        for row in probe_rows:
+            self._arranger_layout.addWidget(row)
+        frame.setFixedHeight(frame.sizeHint().height())
+        for row in probe_rows:
+            self._arranger_layout.removeWidget(row)
+            row.setParent(None)
+            row.deleteLater()
 
         return frame
 
