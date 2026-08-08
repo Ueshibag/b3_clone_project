@@ -33,8 +33,14 @@ def main() -> None:
         engine_port=args.engine_port,
         listen_port=args.listen_port,
     )
-    window.resize(theme.WINDOW_WIDTH, theme.WINDOW_HEIGHT)
-    window.show()
+    if theme.should_run_fullscreen():
+        # Vrai plein ecran (pas de decorations de fenetre ajoutees par le
+        # gestionnaire de fenetres) -- resize()+show() seul peut laisser une
+        # barre de titre deborder l'ecran physique verticalement.
+        window.showFullScreen()
+    else:
+        window.resize(theme.WINDOW_WIDTH, theme.WINDOW_HEIGHT)
+        window.show()
     sys.exit(app.exec())
 
 

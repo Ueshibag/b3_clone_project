@@ -73,6 +73,13 @@ def _is_running_on_raspberry_pi() -> bool:
         return False
 
 
+def should_run_fullscreen() -> bool:
+    """Vrai sur un vrai Raspberry Pi, ou si DASHBOARD_FULLSCREEN=1 est force
+    (utile pour tester le mode kiosque en dev/desktop) -- meme condition que
+    celle utilisee par configure_ui_scale() pour rester coherent."""
+    return _is_running_on_raspberry_pi() or os.environ.get("DASHBOARD_FULLSCREEN") == "1"
+
+
 def configure_ui_scale(app: QApplication) -> float:
     """Detecte la resolution reelle de l'ecran et recalcule UI_SCALE (et
     WINDOW_WIDTH/HEIGHT) en consequence -- a appeler une fois juste apres la
@@ -85,8 +92,7 @@ def configure_ui_scale(app: QApplication) -> float:
         return UI_SCALE
 
     size = screen.size()
-    force_fullscreen = os.environ.get("DASHBOARD_FULLSCREEN") == "1"
-    if _is_running_on_raspberry_pi() or force_fullscreen:
+    if should_run_fullscreen():
         UI_SCALE = min(size.width() / REFERENCE_WIDTH, size.height() / REFERENCE_HEIGHT)
     else:
         UI_SCALE = 1.0
