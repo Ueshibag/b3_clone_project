@@ -205,8 +205,8 @@ class ArrangerWindow(QWidget):
         outer.addWidget(background)
 
         content = QVBoxLayout(background)
-        content.setContentsMargins(sc(20), sc(16), sc(20), sc(16))
-        content.setSpacing(sc(16))
+        content.setContentsMargins(sc(20), sc(10), sc(20), sc(10))
+        content.setSpacing(sc(10))
 
         content.addWidget(self._build_rhythm_panel())
 
@@ -215,6 +215,14 @@ class ArrangerWindow(QWidget):
         bottom_row.addWidget(self._build_style_panel(), 1)
         bottom_row.addWidget(self._build_arranger_panel(), 1)
         content.addLayout(bottom_row)
+
+        # STYLE et ARRANGER doivent avoir EXACTEMENT la meme hauteur (hauts
+        # et bas alignes) -- on prend le plus grand des deux besoins naturels
+        # (ARRANGER, dimensionne pour le pire cas du catalogue) et on
+        # l'applique aux deux cadres.
+        common_panel_height = max(self._arranger_panel_max_height, self._style_frame.sizeHint().height())
+        self._style_frame.setFixedHeight(common_panel_height)
+        self._arranger_frame.setFixedHeight(common_panel_height)
 
         self._instrument_rows: list[_InstrumentRow] = []
         self._on_family_changed(0)  # peuple le sélecteur de style + les instruments
@@ -403,9 +411,7 @@ class ArrangerWindow(QWidget):
         layout.addLayout(sustain_row)
 
         layout.addStretch(1)
-        # Contenu entierement statique, verrouille par securite (voir
-        # _build_arranger_panel pour le pourquoi).
-        frame.setFixedHeight(frame.sizeHint().height())
+        self._style_frame = frame
         return frame
 
     # --- Panneau ARRANGER / VOLUME (bas droite) -----------------------------
@@ -413,12 +419,12 @@ class ArrangerWindow(QWidget):
     def _build_arranger_panel(self) -> QWidget:
         frame = RoundedIvoryFrame()
         outer = QVBoxLayout(frame)
-        outer.setContentsMargins(sc(45), sc(14), sc(45), sc(14))
+        outer.setContentsMargins(sc(45), sc(8), sc(45), sc(8))
         outer.setSpacing(sc(10))
         outer.addWidget(PlateTitle("ARRANGER \u2014 VOLUME"))
 
         self._arranger_layout = QVBoxLayout()
-        self._arranger_layout.setSpacing(sc(6))
+        self._arranger_layout.setSpacing(sc(3))
         outer.addLayout(self._arranger_layout)
 
         outer.addStretch(1)
@@ -452,12 +458,13 @@ class ArrangerWindow(QWidget):
                       for i in range(max_instruments)]
         for row in probe_rows:
             self._arranger_layout.addWidget(row)
-        frame.setFixedHeight(frame.sizeHint().height())
+        self._arranger_panel_max_height = frame.sizeHint().height()
         for row in probe_rows:
             self._arranger_layout.removeWidget(row)
             row.setParent(None)
             row.deleteLater()
 
+        self._arranger_frame = frame
         return frame
 
     def _rebuild_instrument_rows(self, instrument_names: list[str]) -> None:
