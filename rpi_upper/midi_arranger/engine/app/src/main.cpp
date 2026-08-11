@@ -32,7 +32,7 @@
 // observable, hors périmètre de cet incrément.
 //
 // Usage :
-//   arranger_engine --style <dossier_style> [--osc-port 9000]
+//   arranger_engine --style <dossier_style> --upper-channel <canal> [--osc-port 9000]
 //                    [--lower-channel 1] [--status-host <ip>] [--status-port 9001]
 #include <atomic>
 #include <chrono>
@@ -50,6 +50,7 @@
 #include "audio_bridge/instrument_setup.hpp"
 #include "audio_bridge/realtime_note_scheduler.hpp"
 #include "chord_detector/chord_analyzer.hpp"
+#include "chord_detector/dual_keyboard.hpp"
 #include "chord_detector/note_hold_tracker.hpp"
 #include "humanize_engine/humanize_engine.hpp"
 #include "metronome/bar_timing.hpp"
@@ -74,6 +75,8 @@ struct Config {
     std::string style_dir;
     int osc_port = 9000;
     std::uint8_t lower_channel = 1;
+    std::uint8_t upper_channel = 0;
+    bool upper_channel_set = false;
     std::string status_host = "127.0.0.1";
     int status_port = 9001;
 };
@@ -89,11 +92,22 @@ Config parse_args(int argc, char** argv) {
         if (arg == "--style") cfg.style_dir = next();
         else if (arg == "--osc-port") cfg.osc_port = std::stoi(next());
         else if (arg == "--lower-channel") cfg.lower_channel = static_cast<std::uint8_t>(std::stoi(next()));
+        else if (arg == "--upper-channel") {
+            cfg.upper_channel = static_cast<std::uint8_t>(std::stoi(next()));
+            cfg.upper_channel_set = true;
+        }
         else if (arg == "--status-host") cfg.status_host = next();
         else if (arg == "--status-port") cfg.status_port = std::stoi(next());
         else throw std::runtime_error("Argument inconnu: " + arg);
     }
     if (cfg.style_dir.empty()) throw std::runtime_error("--style <dossier> est requis");
+    if (!cfg.upper_channel_set) {
+        throw std::runtime_error("--upper-channel <canal> est requis (les accords peuvent "
+                                  "apparaître sur l'un ou l'autre clavier, voir docs/specs/)");
+    }
+    if (cfg.upper_channel == cfg.lower_channel) {
+        throw std::runtime_error("--upper-channel et --lower-channel doivent être différents");
+    }
     return cfg;
 }
 
@@ -149,8 +163,8 @@ int main(int argc, char** argv) {
         config = parse_args(argc, argv);
     } catch (const std::exception& e) {
         std::cerr << "Erreur: " << e.what() << "\n";
-        std::cerr << "Usage: arranger_engine --style <dossier> [--osc-port 9000] "
-                     "[--lower-channel 1] [--status-host <ip>] [--status-port 9001]\n";
+        std::cerr << "Usage: arranger_engine --style <dossier> --upper-channel <canal> "
+                     "[--osc-port 9000] [--lower-channel 1] [--status-host <ip>] [--status-port 9001]\n";
         return 1;
     }
 
@@ -173,7 +187,13 @@ int main(int argc, char** argv) {
         // AlsaSequencerPort pour la stratégie de validation manuelle).
         midi_io::AlsaSequencerPort port("arranger_engine");
 
-        chord_detector::NoteHoldTracker chord_tracker(
+        // Deux trackers independants : les accords peuvent apparaitre sur
+        // l'un OU l'autre clavier selon la partition (main gauche en
+        // accords/main droite en melodie, ou l'inverse avec basse a gauche)
+        // -- voir chord_detector::reconcile_chord pour la conciliation.
+        chord_detector::NoteHoldTracker lower_chord_tracker(
+            chord_detector::ChordAnalyzer(chord_detector::ChordTemplateLibrary::built_in_default()));
+        chord_detector::NoteHoldTracker upper_chord_tracker(
             chord_detector::ChordAnalyzer(chord_detector::ChordTemplateLibrary::built_in_default()));
 
         shared.sequencer = std::make_unique<pattern_sequencer::PatternSequencer>(*shared.style);
@@ -226,7 +246,8 @@ int main(int argc, char** argv) {
                         } else if constexpr (std::is_same_v<T, osc_control::SetMasterVolumeCommand>) {
                             shared.sequencer->set_master_volume(cmd.volume);
                         } else if constexpr (std::is_same_v<T, osc_control::SetChordSustainCommand>) {
-                            chord_tracker.set_sustain_mode(cmd.enabled);
+                            lower_chord_tracker.set_sustain_mode(cmd.enabled);
+                            upper_chord_tracker.set_sustain_mode(cmd.enabled);
                         } else if constexpr (std::is_same_v<T, osc_control::SelectStyleCommand>) {
                             if (cmd.style_id == shared.style->id) {
                                 std::cout << "Style déjà actif: " << cmd.style_id << " (rien à faire)\n";
@@ -304,13 +325,25 @@ int main(int argc, char** argv) {
         while (g_running) {
             const Clock::time_point now = Clock::now();
 
-            // 1. Ingestion MIDI temps réel -> détecteur d'accords (toujours
+            // 1. Ingestion MIDI temps réel -> détecteurs d'accords (toujours
             // actif, même en mode métronome, pour ne rien perdre au retour).
+            // Les deux claviers sont dispatchés en parallèle -- voir
+            // chord_detector::reconcile_chord pour la conciliation.
             while (auto event = port.poll_input()) {
-                midi_io::dispatch_input_event(*event, config.lower_channel, chord_tracker);
+                midi_io::dispatch_input_event(*event, config.lower_channel, lower_chord_tracker);
+                midi_io::dispatch_input_event(*event, config.upper_channel, upper_chord_tracker);
             }
-            if (auto chord_change = chord_tracker.poll(now)) {
-                status_sender.send_current_chord(chord_change->chord.to_string());
+            const bool lower_changed = static_cast<bool>(lower_chord_tracker.poll(now));
+            const bool upper_changed = static_cast<bool>(upper_chord_tracker.poll(now));
+            if (lower_changed || upper_changed) {
+                auto combined = chord_detector::reconcile_chord(
+                    lower_chord_tracker.current_chord(), lower_chord_tracker.is_chord_held(),
+                    upper_chord_tracker.current_chord(), upper_chord_tracker.is_chord_held());
+                // Pour l'affichage dashboard, on ne veut QUE les accords
+                // reellement tenus (confiants) -- chaine vide sinon (voir
+                // reconcile_chord : held=false si aucun accord confiant).
+                status_sender.send_current_chord(
+                    combined.held && combined.chord ? combined.chord->to_string() : "");
             }
 
             // 2. Bascule différée arrangeur<->métronome, si son heure est arrivée.
@@ -363,8 +396,11 @@ int main(int argc, char** argv) {
 
                     if (!pattern_id.empty()) {
                         const style_library::Pattern& pattern = shared.style->pattern(pattern_id);
-                        const chord_detector::Chord chord = chord_tracker.current_chord().value_or(default_chord);
-                        const bool chord_held = chord_tracker.is_chord_held();
+                        auto combined = chord_detector::reconcile_chord(
+                            lower_chord_tracker.current_chord(), lower_chord_tracker.is_chord_held(),
+                            upper_chord_tracker.current_chord(), upper_chord_tracker.is_chord_held());
+                        const chord_detector::Chord chord = combined.chord.value_or(default_chord);
+                        const bool chord_held = combined.held;
 
                         auto rendered = shared.sequencer->render(pattern_id, tempo_bpm, chord, chord_held);
 
@@ -378,7 +414,6 @@ int main(int argc, char** argv) {
                         shared.current_pattern_loop_start = now;
 
                         status_sender.send_transport_state(pattern_id);
-                        status_sender.send_current_chord(chord.to_string());
                         status_sender.send_tempo(tempo_bpm);
 
                         const double ms_per_tick = 60000.0 / tempo_bpm / pattern.ticks_per_quarter_note;
