@@ -1,10 +1,13 @@
 # rpi_upper/scripts/
 
-Scripts propres à ce Pi :
+This Pi specific scripts :
 
-- `deploy_engine.sh` — synchronise `midi_arranger/engine/` vers le RPi5 #1
-  et build nativement dessus
-- `setup_pipewire_routing.sh` — connecte les ports MIDI (Arduino Due) vers
-  setBfree et l'arrangeur via `pw-link`
+- `deploy_engine.sh` — syncs `midi_arranger/engine/` towards the upper Pi
+   and builds natively on it
 
-À compléter par toi (démarrage/arrêt setBfree, ttymidi).
+
+- `b3_lib.sh` — library of functions used by runb3.sh and stopb3.sh
+- `runb3.sh` — launches setBfree, FluidSynth, ttymidi, dashboard and uses PipeWire
+   to connect software elements
+- `stopb3.sh` — kills all processes created by runb3.sh
+
