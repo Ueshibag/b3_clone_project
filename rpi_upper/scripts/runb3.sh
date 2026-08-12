@@ -38,6 +38,30 @@ ALSA_PORT_NAME="b3_alsa_midi_motherboard"
 
 SETBFREE_BIN="/opt/setBfree/bin/setBfree"
 
+# --- Arrangeur automatique (rpi_upper/midi_arranger/engine) -----------------
+# Déployé via rpi_upper/scripts/deploy_engine.sh -- adapter ces chemins si tu
+# changes l'emplacement de déploiement.
+ARRANGER_BIN="/home/pi/midi_arranger/engine/build/rpi5-release/app/arranger_engine"
+ARRANGER_STYLE_DIR="/home/pi/midi_arranger/styles/Chicago12bar"
+ARRANGER_LOWER_CHANNEL=1
+ARRANGER_UPPER_CHANNEL=0
+ARRANGER_OSC_PORT=9000
+# IP ethernet du RPi lower (lien direct dédié, pas le WiFi) -- voir
+# rpi_lower/config/. À METTRE À JOUR si cette IP change.
+ARRANGER_STATUS_HOST="192.168.10.107"
+ARRANGER_STATUS_PORT=9001
+ARRANGER_LOG_FILE="$B3_LOG_DIR/arranger_engine.log"
+
+# --- FluidSynth : synthétiseur de l'arrangeur (basse/batterie/piano/guitare/
+# cordes -- PAS setBfree, qui n'émule qu'un orgue Hammond et ne sait pas
+# rendre ces instruments) ---------------------------------------------------
+FLUIDSYNTH_BIN="/usr/bin/fluidsynth"
+SOUNDFONT_PATH="/home/pi/soundfonts/GeneralUser-GS.sf2"
+FLUIDSYNTH_MIDI_CLIENT_NAME="fluidsynth_arranger"  # passe a fluidsynth mais n'affecte pas le nom du port pw-link (voir FLUIDSYNTH_MIDI_IN_PATTERN plus bas)
+FLUIDSYNTH_LOG_FILE="$B3_LOG_DIR/fluidsynth.log"
+: > "$FLUIDSYNTH_LOG_FILE"
+: > "$ARRANGER_LOG_FILE"
+
 # --- pw-link port patterns (replace qpwgraph) -------------------------------
 # These are matched with `grep -F` against the output of `pw-link -o`/`-i`,
 # so they only need to be a unique, literal substring of the real port name.
@@ -59,6 +83,27 @@ MB_MIDI_OUT_PATTERN="$ALSA_PORT_NAME"
 # CHANGE "PMK25H" below to whatever `pw-link -o` actually shows for it.
 PEDALS_MIDI_OUT_PATTERN="Arduino Leonardo"
 
+# arranger_engine ALSA ports -- noms fixes cote ALSA (voir
+# AlsaSequencerPort::AlsaSequencerPort, client "arranger_engine" avec ports
+# "arranger_in"/"arranger_out"). Le pont "Midi-Bridge:" de ce Pi accole
+# client+port SANS separateur (confirme : "arranger_enginearranger_in", pas
+# "arranger_engine:arranger_in") -- on ne retient donc que le suffixe de port,
+# distinctif a lui seul, plutot que de deviner la convention de prefixe.
+ARRANGER_MIDI_IN_PATTERN="arranger_in"
+ARRANGER_MIDI_OUT_PATTERN="arranger_out"
+
+# FluidSynth : entree MIDI. Le nom reel observe est
+# "Midi-Bridge:FLUID Synth (<PID>)Synth input port (<PID>:0) (playback)" --
+# -o midi.alsa_seq.id=... n'affecte PAS ce nom (verifie sur fluidsynth 2.4.4,
+# malgre la documentation officielle du parametre). "FLUID Synth" est stable
+# d'un lancement a l'autre (le PID, lui, change a chaque fois).
+FLUIDSYNTH_MIDI_IN_PATTERN="FLUID Synth"
+
+# FluidSynth : sortie audio -- noms confirmes sur ce Pi (client JACK natif via
+# pw-jack, comme setBfree) : "fluidsynth:left" / "fluidsynth:right".
+FLUIDSYNTH_AUDIO_OUT_L_PATTERN="fluidsynth:left"
+FLUIDSYNTH_AUDIO_OUT_R_PATTERN="fluidsynth:right"
+
 # System audio playback (ALSA sink), left/right channels.
 # CHANGE these to whatever `pw-link -i` actually shows on your Pi, e.g.
 # something like "alsa_output.platform-fe...analog-stereo:playback_FL".
@@ -66,7 +111,7 @@ SYSTEM_PLAYBACK_L_PATTERN="platform-soc_107c000000_sound.stereo-fallback:playbac
 SYSTEM_PLAYBACK_R_PATTERN="platform-soc_107c000000_sound.stereo-fallback:playback_FR"
 
 DASHBOARD_PYTHON="$B3_HOME/.venv/bin/python"
-DASHBOARD_SCRIPT="$B3_HOME/b3_up_gui_pyside.py"
+DASHBOARD_SCRIPT="$B3_HOME/b3_up_gui.py"
 
 SYNC_BYTE='X'
 
@@ -78,6 +123,13 @@ HANDSHAKE_ACK_VALUE=127
 HANDSHAKE_TIMEOUT_S=5
 
 log "=== runb3: startup ==="
+
+if [[ "$FLUIDSYNTH_AUDIO_OUT_L_PATTERN" == CHANGEME_* || "$FLUIDSYNTH_AUDIO_OUT_R_PATTERN" == CHANGEME_* ]]; then
+    log "ERROR: FLUIDSYNTH_AUDIO_OUT_L_PATTERN/R_PATTERN n'ont pas ete verifies sur ce Pi."
+    log "  Lance FluidSynth une fois a la main (memes options que ci-dessous), puis"
+    log "  'pw-link -o' pour trouver le vrai nom, et mets a jour ces deux variables."
+    exit 1
+fi
 
 # ---------------------------------------------------------------------------
 # Wait for Arduino boards presence
@@ -122,6 +174,35 @@ SETBFREE_PID=$!
 wait_for_condition "pw-jack setBfree (PID $SETBFREE_PID)" 25 0.2 process_alive "$SETBFREE_PID" || exit 1
 log "pw-jack setBfree : OK (PID $SETBFREE_PID)"
 
+# ---------------------------------------------------------------------------
+# arranger_engine : arrangeur automatique (accompagnement rythmique)
+# ---------------------------------------------------------------------------
+"$ARRANGER_BIN" --style "$ARRANGER_STYLE_DIR" \
+    --lower-channel "$ARRANGER_LOWER_CHANNEL" --upper-channel "$ARRANGER_UPPER_CHANNEL" \
+    --osc-port "$ARRANGER_OSC_PORT" \
+    --status-host "$ARRANGER_STATUS_HOST" --status-port "$ARRANGER_STATUS_PORT" \
+    >> "$ARRANGER_LOG_FILE" 2>&1 &
+ARRANGER_PID=$!
+
+wait_for_condition "arranger_engine (PID $ARRANGER_PID)" 25 0.2 process_alive "$ARRANGER_PID" || {
+    log "ERROR: arranger_engine did not start -- see $ARRANGER_LOG_FILE for details."
+    exit 1
+}
+log "arranger_engine : OK (PID $ARRANGER_PID)"
+
+# ---------------------------------------------------------------------------
+# FluidSynth : synthétiseur GM pour les instruments d'accompagnement générés
+# par l'arrangeur (basse/batterie/piano/guitare/cordes)
+# ---------------------------------------------------------------------------
+/usr/bin/pw-jack "$FLUIDSYNTH_BIN" -a jack -m alsa_seq -o midi.alsa_seq.id="$FLUIDSYNTH_MIDI_CLIENT_NAME" \
+    -is "$SOUNDFONT_PATH" >> "$FLUIDSYNTH_LOG_FILE" 2>&1 &
+FLUIDSYNTH_PID=$!
+
+wait_for_condition "FluidSynth (PID $FLUIDSYNTH_PID)" 25 0.2 process_alive "$FLUIDSYNTH_PID" || {
+    log "ERROR: FluidSynth did not start -- see $FLUIDSYNTH_LOG_FILE for details."
+    exit 1
+}
+log "FluidSynth : OK (PID $FLUIDSYNTH_PID)"
 
 # ---------------------------------------------------------------------------
 # PipeWire connections : Arduino <-> setBfree <-> system audio (pw-link)
@@ -161,6 +242,41 @@ wait_for_condition "the pedalboard ALSA MIDI output port" 50 0.2 \
 }
 PEDALS_MIDI_OUT="$(pw_resolve_output_port "$PEDALS_MIDI_OUT_PATTERN")"
 
+wait_for_condition "the arranger_engine MIDI input port" 50 0.2 \
+    pw_input_port_exists "$ARRANGER_MIDI_IN_PATTERN" || {
+    log "ERROR: arranger_engine MIDI input port not found (pattern: $ARRANGER_MIDI_IN_PATTERN)."
+    exit 1
+}
+ARRANGER_MIDI_IN="$(pw_resolve_input_port "$ARRANGER_MIDI_IN_PATTERN")"
+
+wait_for_condition "the arranger_engine MIDI output port" 50 0.2 \
+    pw_output_port_exists "$ARRANGER_MIDI_OUT_PATTERN" || {
+    log "ERROR: arranger_engine MIDI output port not found (pattern: $ARRANGER_MIDI_OUT_PATTERN)."
+    exit 1
+}
+ARRANGER_MIDI_OUT="$(pw_resolve_output_port "$ARRANGER_MIDI_OUT_PATTERN")"
+
+wait_for_condition "the FluidSynth MIDI input port" 50 0.2 \
+    pw_input_port_exists "$FLUIDSYNTH_MIDI_IN_PATTERN" || {
+    log "ERROR: FluidSynth MIDI input port not found (pattern: $FLUIDSYNTH_MIDI_IN_PATTERN)."
+    exit 1
+}
+FLUIDSYNTH_MIDI_IN="$(pw_resolve_input_port "$FLUIDSYNTH_MIDI_IN_PATTERN")"
+
+wait_for_condition "the FluidSynth audio output (L)" 50 0.2 \
+    pw_output_port_exists "$FLUIDSYNTH_AUDIO_OUT_L_PATTERN" || {
+    log "ERROR: FluidSynth audio output (L) not found (pattern: $FLUIDSYNTH_AUDIO_OUT_L_PATTERN)."
+    exit 1
+}
+FLUIDSYNTH_OUT_L="$(pw_resolve_output_port "$FLUIDSYNTH_AUDIO_OUT_L_PATTERN")"
+
+wait_for_condition "the FluidSynth audio output (R)" 50 0.2 \
+    pw_output_port_exists "$FLUIDSYNTH_AUDIO_OUT_R_PATTERN" || {
+    log "ERROR: FluidSynth audio output (R) not found (pattern: $FLUIDSYNTH_AUDIO_OUT_R_PATTERN)."
+    exit 1
+}
+FLUIDSYNTH_OUT_R="$(pw_resolve_output_port "$FLUIDSYNTH_AUDIO_OUT_R_PATTERN")"
+
 wait_for_condition "the system playback port (L)" 50 0.2 \
     pw_input_port_exists "$SYSTEM_PLAYBACK_L_PATTERN" || {
     log "ERROR: system playback port (L) not found (pattern: $SYSTEM_PLAYBACK_L_PATTERN)."
@@ -179,6 +295,21 @@ pw_connect "$MB_MIDI_OUT" "$SETBFREE_MIDI_IN" "motherboard -> setBfree MIDI" || 
 pw_connect "$PEDALS_MIDI_OUT" "$SETBFREE_MIDI_IN" "pedalboard -> setBfree MIDI" || exit 1
 pw_connect "$SETBFREE_OUT_L" "$SYSTEM_PLAYBACK_L" "setBfree -> system audio (L)" || exit 1
 pw_connect "$SETBFREE_OUT_R" "$SYSTEM_PLAYBACK_R" "setBfree -> system audio (R)" || exit 1
+
+# Le pedalier ne participe pas a la detection d'accords (decision actee,
+# voir docs/midi_arranger/) -- seule la carte mere (claviers manuels)
+# alimente l'arrangeur. MB_MIDI_OUT a donc deux abonnes simultanes
+# (setBfree ET l'arrangeur), ce qu'ALSA/PipeWire gerent nativement.
+pw_connect "$MB_MIDI_OUT" "$ARRANGER_MIDI_IN" "motherboard -> arranger MIDI" || exit 1
+
+# La sortie MIDI de l'arrangeur va vers FluidSynth -- PAS vers setBfree, qui
+# n'emule qu'un orgue Hammond et ne sait pas rendre basse/batterie/piano/
+# guitare/cordes. FluidSynth synthetise, puis SA sortie audio rejoint le
+# systeme audio exactement comme celle de setBfree (les deux se melangent
+# nativement au niveau du sink de lecture).
+pw_connect "$ARRANGER_MIDI_OUT" "$FLUIDSYNTH_MIDI_IN" "arranger -> FluidSynth MIDI" || exit 1
+pw_connect "$FLUIDSYNTH_OUT_L" "$SYSTEM_PLAYBACK_L" "FluidSynth -> system audio (L)" || exit 1
+pw_connect "$FLUIDSYNTH_OUT_R" "$SYSTEM_PLAYBACK_R" "FluidSynth -> system audio (R)" || exit 1
 
 log "pw-link connections : OK"
 
