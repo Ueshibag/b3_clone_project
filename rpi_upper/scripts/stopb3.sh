@@ -18,6 +18,8 @@ log "=== stopb3: stopping ==="
 
 status=0
 
+kill_and_wait "arranger_engine"        5 -x "arranger_engine" || status=1
+kill_and_wait "FluidSynth"             5 -x "fluidsynth"      || status=1
 kill_and_wait "setBfree"               5 -x "setBfree"     || status=1
 kill_and_wait "ttymidi"                5 -x "ttymidi"       || status=1
 
