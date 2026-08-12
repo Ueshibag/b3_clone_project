@@ -1,14 +1,33 @@
 #include "osc_control/osc_server.hpp"
 
 #include <stdexcept>
+#include <string>
 
 namespace arranger::osc_control {
 
+namespace {
+// lo_err_handler est un pointeur de fonction C simple (pas de user_data) --
+// thread_local pour rester correct si jamais plusieurs OscServer coexistaient
+// un jour sur des threads differents.
+thread_local std::string g_last_osc_error;
+
+void capture_liblo_error(int num, const char* msg, const char* path) {
+    g_last_osc_error = "liblo #" + std::to_string(num) + ": " + (msg ? msg : "(pas de message)");
+    if (path && *path) g_last_osc_error += std::string(" (") + path + ")";
+}
+}  // namespace
+
 OscServer::OscServer(int port, CommandHandler handler) : handler_(std::move(handler)) {
     const std::string port_str = std::to_string(port);
-    server_thread_ = lo_server_thread_new(port_str.c_str(), nullptr);
+    g_last_osc_error.clear();
+    server_thread_ = lo_server_thread_new(port_str.c_str(), &capture_liblo_error);
     if (!server_thread_) {
-        throw std::runtime_error("OscServer: échec de création du serveur OSC sur le port " + port_str);
+        const std::string detail =
+            g_last_osc_error.empty() ? "raison inconnue (liblo n'a fourni aucun detail)" : g_last_osc_error;
+        throw std::runtime_error("OscServer: échec de création du serveur OSC sur le port " + port_str +
+                                  " -- " + detail +
+                                  ". Un autre processus (peut-être une instance précédente non arrêtée) "
+                                  "utilise-t-il déjà ce port ? Voir 'ss -ulpn | grep " + port_str + "'.");
     }
     // nullptr, nullptr = capture toutes les adresses/tous les types d'argument :
     // c'est parse_osc_message qui filtre/valide, pas liblo.
