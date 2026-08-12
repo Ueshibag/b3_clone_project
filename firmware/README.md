@@ -1,11 +1,12 @@
 # firmware/
 
-Firmware C++ de la carte mère (Arduino Due) : lecture du clavier, envoi
-MIDI vers les deux Raspberry Pi.
+Mother board (based on Arduino Due) C++ firmware :
+- keyboards and drawbars scan
+- detection of actions on vibrato/chorus, percussion, expression pedal and Leslie controls
+- corresponding MIDI messages are sent to the upper Raspberry Pi
 
-- `src/` — code source du firmware
-- `lib/` — bibliothèques externes/partagées utilisées par le firmware
+- `include/` — firmware include files
+- `src/` — firmware source code
+- `lib/` — external/shared libraries used by firmware
 
-Nommé `firmware/` plutôt que `arduino/` pour rester pertinent même en cas
-de changement de microcontrôleur.
 
