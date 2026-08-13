@@ -96,3 +96,20 @@ TEST_F(ChordAnalyzerTest, EnsembleVideRenvoieNullopt) {
     auto result = analyzer.analyze({}, /*bass=*/0);
     EXPECT_FALSE(result.has_value());
 }
+
+TEST_F(ChordAnalyzerTest, TriadeMineureJoueeSimultanementNestPasEclipseeParUnTemplatePlusRiche) {
+    // Bug rapporté : {C,Eb,G} joués simultanément (basse C) matche
+    // PARFAITEMENT "Cm" (score 7/7, confidence 1.0), mais matche aussi "D#6"
+    // à 7.5/9 (confidence 0.83 -- la quinte manquante n'est que faiblement
+    // pénalisée, "souvent omise en jazz"). En score BRUT, 7.5 > 7 aurait fait
+    // gagner D#6/C à tort. La sélection doit comparer le score NORMALISÉ
+    // (confidence), pas le score brut, pour qu'un match parfait sur un petit
+    // template l'emporte toujours sur un match partiel sur un plus grand.
+    auto result = analyzer.analyze({0, 3, 7}, /*bass=*/0);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result->root, 0);
+    EXPECT_EQ(result->quality, ChordQuality::Min);
+    EXPECT_FALSE(result->is_slash());
+    EXPECT_EQ(result->to_string(), "Cm");
+    EXPECT_DOUBLE_EQ(result->confidence, 1.0);
+}

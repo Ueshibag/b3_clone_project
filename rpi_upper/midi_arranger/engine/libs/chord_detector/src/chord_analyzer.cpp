@@ -50,6 +50,10 @@ struct Candidate {
     std::uint8_t root;
     const ChordTemplate* tpl;
     double score;
+    // Score normalisé par la taille (poids max) du template -- c'est LUI qui
+    // doit servir à comparer des candidats entre eux, pas `score` brut (voir
+    // plus bas).
+    double normalized_score;
 };
 
 }  // namespace
@@ -105,26 +109,35 @@ std::optional<Chord> ChordAnalyzer::analyze(
                 score += params.continuity_bonus;
             }
 
+            // Comparaison par score NORMALISÉ (score / poids max du template),
+            // pas par score brut : un template plus riche (ex. "six", 4 notes)
+            // peut accumuler plus de points bruts qu'un plus petit template
+            // (ex. "min", 3 notes) qui, lui, matche PARFAITEMENT ses notes --
+            // simplement parce qu'il a plus de poids total disponible à
+            // gagner. Exemple concret qui a motivé ce correctif : {C,Eb,G}
+            // matche "Cm" à 7/7 (confidence 1.0) mais aussi "D#6" à 7.5/9
+            // (confidence 0.83, quinte manquante à peine pénalisée) -- 7.5 >
+            // 7 en score brut ferait gagner D#6/C alors que Cm est la lecture
+            // évidente. Normaliser d'abord rétablit la bonne comparaison
+            // (1.0 > 0.83).
+            double template_max = 0.0;
+            for (double w : tpl.weights) template_max += w;
+            const double normalized_score = template_max > 0.0 ? score / template_max : 0.0;
+
             const bool better =
-                !best.has_value() || score > best->score ||
-                (score == best->score && tpl.intervals.size() < best->tpl->intervals.size());
+                !best.has_value() || normalized_score > best->normalized_score ||
+                (normalized_score == best->normalized_score &&
+                 tpl.intervals.size() < best->tpl->intervals.size());
 
             if (better) {
-                best = Candidate{static_cast<std::uint8_t>(root), &tpl, score};
+                best = Candidate{static_cast<std::uint8_t>(root), &tpl, score, normalized_score};
             }
         }
     }
 
     if (!best.has_value()) return std::nullopt;
 
-    // Score maximal théorique (tous les intervalles présents, sans bonus) :
-    // sert à normaliser la confiance entre 0 et 1 indépendamment de la taille
-    // du template retenu.
-    double max_possible = 0.0;
-    for (double w : best->tpl->weights) max_possible += w;
-
-    double confidence = max_possible > 0.0 ? best->score / max_possible : 0.0;
-    confidence = std::clamp(confidence, 0.0, 1.0);
+    const double confidence = std::clamp(best->normalized_score, 0.0, 1.0);
 
     return Chord{best->root, best->tpl->quality, bass_pitch_class, confidence};
 }
