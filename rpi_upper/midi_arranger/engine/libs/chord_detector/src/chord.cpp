@@ -26,7 +26,7 @@ constexpr std::array<QualityInfo, 21> kQualityTable{{
     {ChordQuality::Min, "min", "m"},
     {ChordQuality::Min7, "min7", "m7"},
     {ChordQuality::Min6, "min6", "m6"},
-    {ChordQuality::MinMaj7, "minmaj7", "m(maj7)"},
+    {ChordQuality::MinMaj7, "minmaj7", "m/maj7"},
     {ChordQuality::HalfDiminished, "m7b5", "m7b5"},
     {ChordQuality::Diminished7, "dim7", "dim7"},
     {ChordQuality::Augmented, "aug", "aug"},
