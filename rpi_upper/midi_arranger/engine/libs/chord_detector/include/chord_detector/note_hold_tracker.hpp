@@ -61,6 +61,17 @@ public:
     // l'accord actif malgré le relâchement des notes.
     [[nodiscard]] bool is_chord_held() const { return chord_currently_held_; }
 
+    // Horodatage de la dernière confirmation (changement d'accord OU
+    // changement de chord_held) émise par ce tracker. Sert à départager les
+    // deux claviers dans reconcile_chord() par fraîcheur plutôt que par
+    // confiance brute -- utile notamment avec sustain_mode actif, où un
+    // accord "gardé en mémoire" sur un clavier ne doit pas indéfiniment
+    // masquer un accord fraîchement joué sur l'autre (voir dual_keyboard.cpp).
+    // Vaut time_point{} (epoch) tant qu'aucune confirmation n'a jamais eu lieu.
+    [[nodiscard]] std::chrono::steady_clock::time_point last_confirmed_at() const {
+        return last_confirmed_at_;
+    }
+
 private:
     ChordAnalyzer analyzer_;
     std::chrono::milliseconds stabilization_window_;
@@ -72,6 +83,7 @@ private:
     std::map<std::uint8_t, std::uint8_t> active_notes_;  // note MIDI -> vélocité
     std::chrono::steady_clock::time_point last_change_time_{};
     bool stabilized_since_last_change_ = true;
+    std::chrono::steady_clock::time_point last_confirmed_at_{};
 };
 
 }  // namespace arranger::chord_detector

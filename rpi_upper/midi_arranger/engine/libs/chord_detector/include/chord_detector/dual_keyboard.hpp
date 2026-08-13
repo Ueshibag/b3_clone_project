@@ -1,4 +1,5 @@
 #pragma once
+#include <chrono>
 #include <optional>
 
 #include "chord_detector/chord.hpp"
@@ -25,15 +26,24 @@ inline constexpr double kMinChordConfidence = 0.6;
 // l'affichage dashboard que pour l'harmonisation de l'arrangeur.
 //
 // Règle : si un seul clavier a un accord confiant tenu, on le prend. Si les
-// deux simultanément (rare mais possible), on prend le plus confiant, le
-// clavier supérieur départageant une éventuelle égalité stricte (main
-// droite generalement porteuse de l'harmonie principale). Si aucun accord
-// confiant n'est tenu, on renvoie le dernier accord connu (n'importe lequel
-// des deux) marqué "non tenu" -- pour laisser l'arrangeur continuer dessus
-// (basse/batterie), voir note_hold_tracker.hpp.
+// deux simultanément, on prend celui dont la confirmation (NoteHoldTracker::
+// last_confirmed_at) est la plus récente -- PAS le plus confiant par valeur
+// brute : une triade complète quelconque score toujours confidence == 1.0,
+// donc comparer les confidences aboutit à une égalité systématique dès que
+// les deux claviers tiennent un accord simple simultanément (cas très
+// fréquent avec sustain_mode actif : un accord "gardé en mémoire" sur un
+// clavier ne doit pas masquer indéfiniment un accord fraîchement joué sur
+// l'autre). En cas d'égalité stricte des horodatages (quasi jamais en
+// pratique), l'upper départage, par cohérence avec la convention historique.
+// Si aucun accord confiant n'est tenu, on renvoie le dernier accord connu
+// (le plus récemment confirmé des deux) marqué "non tenu" -- pour laisser
+// l'arrangeur continuer dessus (basse/batterie), voir note_hold_tracker.hpp.
 //
 // Fonction pure, testable sans MIDI ni temps réel.
-[[nodiscard]] CombinedChordState reconcile_chord(const std::optional<Chord>& lower_chord, bool lower_held,
-                                                   const std::optional<Chord>& upper_chord, bool upper_held);
+[[nodiscard]] CombinedChordState reconcile_chord(
+    const std::optional<Chord>& lower_chord, bool lower_held,
+    std::chrono::steady_clock::time_point lower_confirmed_at,
+    const std::optional<Chord>& upper_chord, bool upper_held,
+    std::chrono::steady_clock::time_point upper_confirmed_at);
 
 }  // namespace arranger::chord_detector

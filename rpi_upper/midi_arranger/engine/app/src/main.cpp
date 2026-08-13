@@ -338,7 +338,9 @@ int main(int argc, char** argv) {
             if (lower_changed || upper_changed) {
                 auto combined = chord_detector::reconcile_chord(
                     lower_chord_tracker.current_chord(), lower_chord_tracker.is_chord_held(),
-                    upper_chord_tracker.current_chord(), upper_chord_tracker.is_chord_held());
+                    lower_chord_tracker.last_confirmed_at(),
+                    upper_chord_tracker.current_chord(), upper_chord_tracker.is_chord_held(),
+                    upper_chord_tracker.last_confirmed_at());
                 // Pour l'affichage dashboard, on ne veut QUE les accords
                 // reellement tenus (confiants) -- chaine vide sinon (voir
                 // reconcile_chord : held=false si aucun accord confiant).
@@ -398,7 +400,9 @@ int main(int argc, char** argv) {
                         const style_library::Pattern& pattern = shared.style->pattern(pattern_id);
                         auto combined = chord_detector::reconcile_chord(
                             lower_chord_tracker.current_chord(), lower_chord_tracker.is_chord_held(),
-                            upper_chord_tracker.current_chord(), upper_chord_tracker.is_chord_held());
+                            lower_chord_tracker.last_confirmed_at(),
+                            upper_chord_tracker.current_chord(), upper_chord_tracker.is_chord_held(),
+                            upper_chord_tracker.last_confirmed_at());
                         const chord_detector::Chord chord = combined.chord.value_or(default_chord);
                         const bool chord_held = combined.held;
 

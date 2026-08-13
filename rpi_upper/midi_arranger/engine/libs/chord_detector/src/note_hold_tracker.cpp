@@ -43,6 +43,7 @@ std::optional<ChordChangedEvent> NoteHoldTracker::poll(std::chrono::steady_clock
         }
         chord_currently_held_ = new_held;
         if (!current_chord_.has_value()) return std::nullopt;  // rien n'a jamais été détecté
+        last_confirmed_at_ = now;
         return ChordChangedEvent{*current_chord_, chord_currently_held_, now};
     }
 
@@ -70,6 +71,7 @@ std::optional<ChordChangedEvent> NoteHoldTracker::poll(std::chrono::steady_clock
     if (!chord_changed && !held_changed) return std::nullopt;
 
     current_chord_ = candidate;
+    last_confirmed_at_ = now;
     return ChordChangedEvent{*current_chord_, true, now};
 }
 
