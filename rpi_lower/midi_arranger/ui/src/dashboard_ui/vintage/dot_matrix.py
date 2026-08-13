@@ -71,6 +71,24 @@ _FONT_5X7: dict[str, tuple[str, ...]] = {
     # indiscernable d'un DO majeur à l'écran). Forme "m" classique en 5x7,
     # cantonnée à la moitié basse de la cellule comme une minuscule réelle.
     "M_MIN": ("00000", "00000", "11010", "10101", "10101", "10101", "10101"),
+    # 'a' et 'j' minuscules -- nécessaires pour afficher "maj7" (accord majeur
+    # à 7e majeure, ex. "Cmaj7") en minuscules comme la convention l'exige,
+    # plutôt qu'en majuscules mélangées avec le 'm' déjà en minuscule
+    # (ex. "CmAJ7", résultat visuellement incohérent). Même principe que
+    # M_MIN et B_FLAT ci-dessus : glyphes cantonnés à la moitié basse de la
+    # cellule, distincts des 'A' et 'J' majuscules (utilisés tels quels comme
+    # noms de notes, ex. racine "A", "A#").
+    "A_MIN": ("00000", "00000", "01110", "00001", "01111", "10001", "01111"),
+    "J_MIN": ("00000", "00000", "00010", "00000", "00010", "10010", "01100"),
+    # Complètent la casse minuscule cohérente pour "add9", "aug", "dim7" et
+    # "sus4"/"7sus4" (demande utilisateur suite à "add9"/"aug" laissés
+    # incohérents par le premier lot de glyphes minuscules ci-dessus). Même
+    # principe : cantonnés à la moitié basse de la cellule.
+    "D_MIN": ("00000", "00000", "00001", "00001", "01111", "10001", "01111"),
+    "G_MIN": ("00000", "00000", "01111", "10001", "01111", "00001", "01110"),
+    "U_MIN": ("00000", "00000", "00000", "10001", "10001", "10001", "01111"),
+    "I_MIN": ("00000", "00000", "00100", "00000", "00100", "00100", "00100"),
+    "S_MIN": ("00000", "00000", "01111", "10000", "01110", "00001", "11110"),
     "-": ("00000", "00000", "00000", "11111", "00000", "00000", "00000"),
     "&": ("01100", "10010", "10010", "01100", "10101", "10010", "01101"),
     ".": ("00000", "00000", "00000", "00000", "00000", "00110", "00110"),
@@ -90,17 +108,18 @@ class DotMatrixChar(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
 
     def set_char(self, ch: str) -> None:
-        # 'b' minuscule = symbole bemol (accords, ex. "Bb7"), 'm' minuscule =
-        # accord mineur (ex. "Cm") -- les deux doivent être testés AVANT la
-        # mise en majuscule générale, sinon "Cm" devient visuellement "CM"
-        # (indiscernable d'un accord majeur). Voir _FONT_5X7 : glyphes dédiés
-        # B_FLAT et M_MIN.
-        if ch == "b":
-            key = "B_FLAT"
-        elif ch == "m":
-            key = "M_MIN"
-        else:
-            key = ch.upper()
+        # 'b' minuscule = symbole bemol (accords, ex. "Bb7"), 'm'/'a'/'j'/'d'/
+        # 'g'/'u'/'i'/'s' minuscules = suffixes d'accord affichés en
+        # minuscules par convention ("Cm", "Cmaj7", "Cadd9", "Caug", "Cdim7",
+        # "Csus4") -- tous doivent être testés AVANT la mise en majuscule
+        # générale, sinon on obtient un mélange incohérent (ex. "CmAJ7" avant
+        # correctif). Voir _FONT_5X7 : glyphes B_FLAT, M_MIN, A_MIN, J_MIN,
+        # D_MIN, G_MIN, U_MIN, I_MIN, S_MIN.
+        special = {
+            "b": "B_FLAT", "m": "M_MIN", "a": "A_MIN", "j": "J_MIN",
+            "d": "D_MIN", "g": "G_MIN", "u": "U_MIN", "i": "I_MIN", "s": "S_MIN",
+        }
+        key = special.get(ch, ch.upper())
         if key not in _FONT_5X7:
             key = " "
         if key != self._char:
