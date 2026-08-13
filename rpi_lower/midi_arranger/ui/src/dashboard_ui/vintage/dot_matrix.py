@@ -65,6 +65,12 @@ _FONT_5X7: dict[str, tuple[str, ...]] = {
     "#": ("01010", "01010", "11111", "01010", "11111", "01010", "01010"),
     "/": ("00001", "00010", "00010", "00100", "01000", "01000", "10000"),
     "B_FLAT": ("10000", "10000", "10110", "11001", "10001", "10001", "11110"),  # 'b' de bemol
+    # 'm' minuscule = accord MINEUR (ex. "Cm", "Cm7") -- doit rester visuellement
+    # distinct du 'M' majuscule (voir set_char : sans ce glyphe dédié, la mise en
+    # majuscule générale transformait "Cm" en "CM", rendant un DO mineur
+    # indiscernable d'un DO majeur à l'écran). Forme "m" classique en 5x7,
+    # cantonnée à la moitié basse de la cellule comme une minuscule réelle.
+    "M_MIN": ("00000", "00000", "11010", "10101", "10101", "10101", "10101"),
     "-": ("00000", "00000", "00000", "11111", "00000", "00000", "00000"),
     "&": ("01100", "10010", "10010", "01100", "10101", "10010", "01101"),
     ".": ("00000", "00000", "00000", "00000", "00000", "00110", "00110"),
@@ -84,9 +90,17 @@ class DotMatrixChar(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
 
     def set_char(self, ch: str) -> None:
-        # 'b' minuscule = symbole bemol (accords, ex. "Bb7"), distinct de la
-        # note "B" -- doit etre teste AVANT la mise en majuscule generale.
-        key = "B_FLAT" if ch == "b" else ch.upper()
+        # 'b' minuscule = symbole bemol (accords, ex. "Bb7"), 'm' minuscule =
+        # accord mineur (ex. "Cm") -- les deux doivent être testés AVANT la
+        # mise en majuscule générale, sinon "Cm" devient visuellement "CM"
+        # (indiscernable d'un accord majeur). Voir _FONT_5X7 : glyphes dédiés
+        # B_FLAT et M_MIN.
+        if ch == "b":
+            key = "B_FLAT"
+        elif ch == "m":
+            key = "M_MIN"
+        else:
+            key = ch.upper()
         if key not in _FONT_5X7:
             key = " "
         if key != self._char:
