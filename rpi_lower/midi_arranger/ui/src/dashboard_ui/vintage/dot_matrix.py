@@ -83,7 +83,12 @@ _FONT_5X7: dict[str, tuple[str, ...]] = {
     # J_MIN : hampe continue sur 4 lignes (2 à 5) + volute en ligne 6, soit
     # 5 lignes de hauteur totale -- voir set_char, avant cette révision la
     # hampe était interrompue (une ligne vide au milieu), donc peu lisible.
-    "J_MIN": ("00000", "00000", "00010", "00010", "00010", "00010", "01100"),
+    # J_MIN : point (tittre) à la 7e ligne (comptée de bas en haut, même
+    # hauteur que la barre supérieure du "7" et que le glyphe "." autonome
+    # ci-dessous), séparé de la hampe par une ligne vide -- même principe que
+    # le point du I_MIN ci-dessus. Hampe continue de la 5e à la 2e ligne (4
+    # lignes) + volute en ligne 1.
+    "J_MIN": ("00010", "00000", "00010", "00010", "00010", "00010", "01100"),
     "K_MIN": ("00000", "10000", "10010", "11100", "10010", "10010", "10001"),
     "L_MIN": ("00000", "11000", "01000", "01000", "01000", "01000", "01110"),
     "M_MIN": ("00000", "00000", "11010", "10101", "10101", "10101", "10101"),
