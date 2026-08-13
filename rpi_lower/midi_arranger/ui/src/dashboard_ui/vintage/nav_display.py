@@ -53,6 +53,11 @@ class NavigableDisplay(QWidget):
             self._display = DotMatrixDisplay(
                 chars=digits, cell_size=(sc(digit_min_size[0]), sc(digit_min_size[1])),
                 margins=tuple(sc(m) for m in margins), spacing=sc(spacing),
+                # Texte libre (noms de famille/style, ex. "Blues & Soul",
+                # "Barry Disco") -- pas de la notation d'accord : il faut
+                # l'alphabet minuscule complet, pas le sous-ensemble
+                # chord-specific (voir dot_matrix.py, _TEXT_SPECIAL).
+                glyph_mode="text",
             )
         else:
             self._display = SevenSegmentDisplay(

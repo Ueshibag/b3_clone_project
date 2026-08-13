@@ -65,60 +65,86 @@ _FONT_5X7: dict[str, tuple[str, ...]] = {
     "#": ("01010", "01010", "11111", "01010", "11111", "01010", "01010"),
     "/": ("00001", "00010", "00010", "00100", "01000", "01000", "10000"),
     "B_FLAT": ("10000", "10000", "10110", "11001", "10001", "10001", "11110"),  # 'b' de bemol
-    # 'm' minuscule = accord MINEUR (ex. "Cm", "Cm7") -- doit rester visuellement
-    # distinct du 'M' majuscule (voir set_char : sans ce glyphe dédié, la mise en
-    # majuscule générale transformait "Cm" en "CM", rendant un DO mineur
-    # indiscernable d'un DO majeur à l'écran). Forme "m" classique en 5x7,
-    # cantonnée à la moitié basse de la cellule comme une minuscule réelle.
-    "M_MIN": ("00000", "00000", "11010", "10101", "10101", "10101", "10101"),
-    # 'a' et 'j' minuscules -- nécessaires pour afficher "maj7" (accord majeur
-    # à 7e majeure, ex. "Cmaj7") en minuscules comme la convention l'exige,
-    # plutôt qu'en majuscules mélangées avec le 'm' déjà en minuscule
-    # (ex. "CmAJ7", résultat visuellement incohérent). Même principe que
-    # M_MIN et B_FLAT ci-dessus : glyphes cantonnés à la moitié basse de la
-    # cellule, distincts des 'A' et 'J' majuscules (utilisés tels quels comme
-    # noms de notes, ex. racine "A", "A#").
+    # --- Alphabet minuscule complet (mode "text", voir plus bas) -----------
+    # Cantonné à la moitié basse de la cellule (lignes 0-1 vides), comme une
+    # vraie minuscule sur un afficheur alphanumérique. Utilisé pour le texte
+    # libre (noms de famille/style, ex. "Blues & Soul", "Barry Disco") --
+    # PAS pour les accords, qui utilisent le mode "chord" plus restreint
+    # ci-dessous (où 'b' reste le symbole bémol, pas la lettre 'b').
     "A_MIN": ("00000", "00000", "01110", "00001", "01111", "10001", "01111"),
-    "J_MIN": ("00000", "00000", "00010", "00000", "00010", "10010", "01100"),
-    # Complètent la casse minuscule cohérente pour "add9", "aug", "dim7" et
-    # "sus4"/"7sus4" (demande utilisateur suite à "add9"/"aug" laissés
-    # incohérents par le premier lot de glyphes minuscules ci-dessus). Même
-    # principe : cantonnés à la moitié basse de la cellule.
+    "B_MIN": ("00000", "10000", "10000", "11110", "10001", "10001", "11110"),
+    "C_MIN": ("00000", "00000", "01111", "10000", "10000", "10000", "01111"),
     "D_MIN": ("00000", "00000", "00001", "00001", "01111", "10001", "01111"),
+    "E_MIN": ("00000", "00000", "01110", "11111", "10000", "10000", "01111"),
+    "F_MIN": ("00000", "00110", "01000", "11110", "01000", "01000", "01000"),
     "G_MIN": ("00000", "00000", "01111", "10001", "01111", "00001", "01110"),
-    "U_MIN": ("00000", "00000", "00000", "10001", "10001", "10001", "01111"),
+    "H_MIN": ("00000", "10000", "10000", "11110", "10001", "10001", "10001"),
     "I_MIN": ("00000", "00000", "00100", "00000", "00100", "00100", "00100"),
+    # J_MIN : hampe continue sur 4 lignes (2 à 5) + volute en ligne 6, soit
+    # 5 lignes de hauteur totale -- voir set_char, avant cette révision la
+    # hampe était interrompue (une ligne vide au milieu), donc peu lisible.
+    "J_MIN": ("00000", "00000", "00010", "00010", "00010", "00010", "01100"),
+    "K_MIN": ("00000", "10000", "10010", "11100", "10010", "10010", "10001"),
+    "L_MIN": ("00000", "11000", "01000", "01000", "01000", "01000", "01110"),
+    "M_MIN": ("00000", "00000", "11010", "10101", "10101", "10101", "10101"),
+    "N_MIN": ("00000", "00000", "11110", "10001", "10001", "10001", "10001"),
+    "O_MIN": ("00000", "00000", "01110", "10001", "10001", "10001", "01110"),
+    "P_MIN": ("00000", "00000", "11110", "10001", "10001", "11110", "10000"),
+    "Q_MIN": ("00000", "00000", "01111", "10001", "10001", "01111", "00001"),
+    "R_MIN": ("00000", "00000", "10110", "11000", "10000", "10000", "10000"),
     "S_MIN": ("00000", "00000", "01111", "10000", "01110", "00001", "11110"),
+    "T_MIN": ("00000", "01000", "11100", "01000", "01000", "01000", "00110"),
+    "U_MIN": ("00000", "00000", "00000", "10001", "10001", "10001", "01111"),
+    "V_MIN": ("00000", "00000", "10001", "10001", "10001", "01010", "00100"),
+    "W_MIN": ("00000", "00000", "10001", "10001", "10101", "10101", "01010"),
+    "X_MIN": ("00000", "00000", "10001", "10001", "01010", "01010", "10001"),
+    "Y_MIN": ("00000", "00000", "10001", "10001", "10001", "01111", "00001"),
+    "Z_MIN": ("00000", "00000", "11111", "00010", "00100", "01000", "11111"),
     "-": ("00000", "00000", "00000", "11111", "00000", "00000", "00000"),
     "&": ("01100", "10010", "10010", "01100", "10101", "10010", "01101"),
-    ".": ("00000", "00000", "00000", "00000", "00000", "00110", "00110"),
+    # Point placé en haut de la cellule (même hauteur que la barre horizontale
+    # supérieure du "7", soit la 7e ligne en comptant de bas en haut) pour ne
+    # pas chevaucher la hampe du J_MIN, qui s'arrête à la 5e ligne (comptée
+    # de bas en haut également, soit l'index 2 ci-dessus).
+    ".": ("00110", "00000", "00000", "00000", "00000", "00000", "00000"),
 }
 
 _COLS, _ROWS = 5, 7
+
+# Mode "chord" (accords) : 'b' minuscule = symbole bémol (ex. "Bb7"), pas la
+# lettre 'b' -- seul un sous-ensemble de lettres (celles qui apparaissent
+# dans les suffixes d'accord : "maj7", "add9", "aug", "dim7", "sus4") a un
+# glyphe minuscule dédié, le reste est mis en majuscule.
+_CHORD_SPECIAL: dict[str, str] = {
+    "b": "B_FLAT", "m": "M_MIN", "a": "A_MIN", "j": "J_MIN",
+    "d": "D_MIN", "g": "G_MIN", "u": "U_MIN", "i": "I_MIN", "s": "S_MIN",
+}
+
+# Mode "text" (texte libre : noms de famille/style, ex. "Blues & Soul",
+# "Barry Disco") : alphabet minuscule complet, y compris 'b' comme vraie
+# lettre (B_MIN, distinct du bémol B_FLAT réservé au mode "chord" -- les deux
+# ne peuvent pas cohabiter sous la même touche 'b', d'où la séparation des
+# deux modes plutôt qu'un unique dictionnaire partagé).
+_TEXT_SPECIAL: dict[str, str] = {c: f"{c.upper()}_MIN" for c in "abcdefghijklmnopqrstuvwxyz"}
 
 
 class DotMatrixChar(QWidget):
     """Un caractère en matrice de points 5x7."""
 
     def __init__(self, parent: Optional[QWidget] = None,
-                 cell_size: tuple[int, int] = (26, 36)) -> None:
+                 cell_size: tuple[int, int] = (26, 36),
+                 glyph_mode: str = "chord") -> None:
         super().__init__(parent)
         self._char = " "
+        self._glyph_mode = glyph_mode
         self.setFixedSize(cell_size[0], cell_size[1])
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
 
     def set_char(self, ch: str) -> None:
-        # 'b' minuscule = symbole bemol (accords, ex. "Bb7"), 'm'/'a'/'j'/'d'/
-        # 'g'/'u'/'i'/'s' minuscules = suffixes d'accord affichés en
-        # minuscules par convention ("Cm", "Cmaj7", "Cadd9", "Caug", "Cdim7",
-        # "Csus4") -- tous doivent être testés AVANT la mise en majuscule
-        # générale, sinon on obtient un mélange incohérent (ex. "CmAJ7" avant
-        # correctif). Voir _FONT_5X7 : glyphes B_FLAT, M_MIN, A_MIN, J_MIN,
-        # D_MIN, G_MIN, U_MIN, I_MIN, S_MIN.
-        special = {
-            "b": "B_FLAT", "m": "M_MIN", "a": "A_MIN", "j": "J_MIN",
-            "d": "D_MIN", "g": "G_MIN", "u": "U_MIN", "i": "I_MIN", "s": "S_MIN",
-        }
+        # Voir _CHORD_SPECIAL / _TEXT_SPECIAL ci-dessus : la résolution des
+        # minuscules dépend du mode (accord vs texte libre), car 'b' n'a pas
+        # le même sens dans les deux (bémol vs lettre).
+        special = _TEXT_SPECIAL if self._glyph_mode == "text" else _CHORD_SPECIAL
         key = special.get(ch, ch.upper())
         if key not in _FONT_5X7:
             key = " "
@@ -164,7 +190,7 @@ class DotMatrixDisplay(QFrame):
     def __init__(self, chars: int = 10, parent: Optional[QWidget] = None,
                  cell_size: tuple[int, int] = (26, 36),
                  margins: tuple[int, int, int, int] = (8, 6, 8, 6),
-                 spacing: int = 4) -> None:
+                 spacing: int = 4, glyph_mode: str = "chord") -> None:
         super().__init__(parent)
         self._chars: list[DotMatrixChar] = []
         self.setFrameShape(QFrame.Shape.NoFrame)
@@ -174,7 +200,7 @@ class DotMatrixDisplay(QFrame):
         layout.setContentsMargins(*margins)
         layout.setSpacing(spacing)
         for _ in range(chars):
-            c = DotMatrixChar(self, cell_size=cell_size)
+            c = DotMatrixChar(self, cell_size=cell_size, glyph_mode=glyph_mode)
             self._chars.append(c)
             layout.addWidget(c)
 

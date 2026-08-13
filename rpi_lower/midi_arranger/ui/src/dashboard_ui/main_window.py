@@ -117,12 +117,13 @@ def _make_seven_segment(digits: int) -> SevenSegmentDisplay:
 DOT_CELL_SIZE = (24, DIGIT_MIN_SIZE[1])
 
 
-def _make_dot_matrix(chars: int) -> DotMatrixDisplay:
+def _make_dot_matrix(chars: int, glyph_mode: str = "chord") -> DotMatrixDisplay:
     return DotMatrixDisplay(
         chars=chars,
         cell_size=(sc(DOT_CELL_SIZE[0]), sc(DOT_CELL_SIZE[1])),
         margins=tuple(sc(m) for m in DIGIT_MARGINS),
         spacing=sc(DIGIT_SPACING),
+        glyph_mode=glyph_mode,
     )
 
 
@@ -294,7 +295,7 @@ class ArrangerWindow(QWidget):
         # alignee sur ARRANGER -- memes dimensions de chiffre que tempo_display
         # (memes DIGIT_MIN_SIZE/MARGINS/SPACING, chiffres a taille fixe donc
         # garantie identique, voir seven_segment.py) --------------------------
-        self.section_display = _make_dot_matrix(7)
+        self.section_display = _make_dot_matrix(7, glyph_mode="text")
         section_row = QHBoxLayout()
         section_row.setContentsMargins(0, 0, 0, 0)
         # Decalage mesure empiriquement pour que le CENTRE de section_display
