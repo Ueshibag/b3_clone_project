@@ -157,3 +157,90 @@ TEST_F(NoteHoldTrackerTest, SustainModeDesactiveEffaceAccordApresRelachement) {
     ASSERT_TRUE(tracker.current_chord().has_value());
     EXPECT_EQ(tracker.current_chord()->quality, ChordQuality::Maj);
 }
+
+TEST_F(NoteHoldTrackerTest, RejouerLeMemeAccordEnSustainRafraichitLaFraicheurSansEmettreDEvenement) {
+    // Bug rapporté : avec sustain_mode actif, rejouer un accord déjà "tenu"
+    // en mémoire (identité inchangée) ne doit émettre AUCUN ChordChangedEvent
+    // (rien n'a changé du point de vue de l'accord/held) -- MAIS doit tout de
+    // même rafraîchir last_confirmed_at(), pour que reconcile_chord() puisse
+    // à nouveau départager correctement par fraîcheur face à l'autre clavier
+    // (voir dual_keyboard.cpp et main.cpp, qui recalcule la réconciliation
+    // à chaque tour plutôt que de se fier à cet événement).
+    tracker.set_sustain_mode(true);
+
+    tracker.note_on(60, 90, t0);
+    tracker.note_on(64, 90, t0);
+    tracker.note_on(67, 90, t0);
+    ASSERT_TRUE(tracker.poll(t0 + std::chrono::milliseconds(15)).has_value());
+    const auto first_confirmation = tracker.last_confirmed_at();
+
+    auto release_time = t0 + std::chrono::milliseconds(20);
+    tracker.note_off(60, release_time);
+    tracker.note_off(64, release_time);
+    tracker.note_off(67, release_time);
+    EXPECT_FALSE(tracker.poll(release_time + std::chrono::milliseconds(15)).has_value());  // sustain: rien n'émet
+
+    // On rejoue exactement le même accord (C majeur) bien plus tard.
+    auto replay_time = t0 + std::chrono::milliseconds(500);
+    tracker.note_on(60, 90, replay_time);
+    tracker.note_on(64, 90, replay_time);
+    tracker.note_on(67, 90, replay_time);
+    auto ev = tracker.poll(replay_time + std::chrono::milliseconds(15));
+
+    EXPECT_FALSE(ev.has_value());  // meme accord, meme etat "tenu" -> pas d'evenement
+    EXPECT_GT(tracker.last_confirmed_at(), first_confirmation);  // mais la fraicheur, si
+}
+
+TEST_F(NoteHoldTrackerTest, DesactiverSustainSansNotesLiberesImmediatementLAccordTenu) {
+    // Bug rapporté : un accord tenu uniquement par sustain_mode (plus aucune
+    // note physiquement enfoncée) doit se relâcher DÈS la désactivation du
+    // sustain -- pas seulement au prochain événement note on/off sur CE
+    // tracker (qui peut ne jamais arriver si ce clavier reste silencieux).
+    // Sans ce correctif, is_chord_held() restait bloqué à `true`
+    // indéfiniment après un sustain_mode(false) si aucune nouvelle note
+    // n'arrivait sur ce clavier précis -- ce qui pouvait, via le repli de
+    // reconcile_chord(), faire réapparaître un vieil accord périmé sur
+    // l'affichage à la place de celui réellement en train d'être joué sur
+    // l'autre clavier.
+    tracker.set_sustain_mode(true);
+
+    tracker.note_on(60, 90, t0);
+    tracker.note_on(64, 90, t0);
+    tracker.note_on(67, 90, t0);
+    ASSERT_TRUE(tracker.poll(t0 + std::chrono::milliseconds(15)).has_value());
+
+    auto release_time = t0 + std::chrono::milliseconds(20);
+    tracker.note_off(60, release_time);
+    tracker.note_off(64, release_time);
+    tracker.note_off(67, release_time);
+    ASSERT_FALSE(tracker.poll(release_time + std::chrono::milliseconds(15)).has_value());  // sustain: reste tenu
+    ASSERT_TRUE(tracker.is_chord_held());
+
+    // Le sustain est désactivé bien plus tard, sans qu'aucune note ne soit
+    // rejouée sur ce clavier entre-temps -- aucun poll() ne peut donc
+    // "naturellement" retomber sur la branche qui réévalue chord_currently_held_.
+    tracker.set_sustain_mode(false);
+
+    EXPECT_FALSE(tracker.is_chord_held());  // relâché immédiatement, sans attendre un nouveau poll()
+    ASSERT_TRUE(tracker.current_chord().has_value());
+    EXPECT_EQ(tracker.current_chord()->quality, ChordQuality::Maj);  // le dernier accord reste connu
+}
+
+TEST_F(NoteHoldTrackerTest, DesactiverSustainAvecNotesEncorePresseesNeLibereRien) {
+    // Contre-épreuve : si des notes sont toujours physiquement enfoncées au
+    // moment où le sustain est désactivé, l'accord doit rester tenu (c'est
+    // le jeu réel qui le justifie, pas le sustain) -- set_sustain_mode() ne
+    // doit relâcher que le cas "tenu uniquement par la mémoire du sustain".
+    tracker.set_sustain_mode(true);
+
+    tracker.note_on(60, 90, t0);
+    tracker.note_on(64, 90, t0);
+    tracker.note_on(67, 90, t0);
+    ASSERT_TRUE(tracker.poll(t0 + std::chrono::milliseconds(15)).has_value());
+    ASSERT_TRUE(tracker.is_chord_held());
+
+    tracker.set_sustain_mode(false);  // notes C,E,G toujours enfoncées
+
+    EXPECT_TRUE(tracker.is_chord_held());
+}
+

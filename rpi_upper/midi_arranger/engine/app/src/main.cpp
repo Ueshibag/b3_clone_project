@@ -316,6 +316,12 @@ int main(int argc, char** argv) {
 
         Clock::time_point next_loop_boundary = Clock::now();
         int last_reported_beat = -1;  // pour n'envoyer le statut que si le temps change
+        // Dernier symbole d'accord envoyé au dashboard -- sert à ne pas
+        // spammer l'OSC à chaque tour de boucle (voir plus bas). Chaîne
+        // vide = état initial, cohérent avec l'affichage "éteint" par
+        // défaut côté dashboard (main_window.py), donc pas d'envoi inutile
+        // au démarrage.
+        std::string last_sent_chord;
         // Accord par défaut tant qu'aucun accord n'a encore été détecté au
         // clavier : batterie/basse peuvent tout de même démarrer (chord_held
         // sera false, donc piano/guitare/cordes resteront suspendus jusqu'à
@@ -333,9 +339,27 @@ int main(int argc, char** argv) {
                 midi_io::dispatch_input_event(*event, config.lower_channel, lower_chord_tracker);
                 midi_io::dispatch_input_event(*event, config.upper_channel, upper_chord_tracker);
             }
-            const bool lower_changed = static_cast<bool>(lower_chord_tracker.poll(now));
-            const bool upper_changed = static_cast<bool>(upper_chord_tracker.poll(now));
-            if (lower_changed || upper_changed) {
+            // Les deux `poll()` DOIVENT être appelés à chaque tour, que leur
+            // retour soit utilisé ou non : ils font avancer l'état interne
+            // (fenêtre de stabilisation, held, last_confirmed_at). On ignore
+            // volontairement leur valeur de retour ici -- voir ci-dessous
+            // pourquoi on ne s'y fie plus pour décider d'un envoi OSC.
+            (void)lower_chord_tracker.poll(now);
+            (void)upper_chord_tracker.poll(now);
+            {
+                // Réconciliation recalculée à CHAQUE tour (et pas seulement
+                // quand l'un des deux poll() signale un changement) : depuis
+                // que last_confirmed_at peut être rafraîchi par un tracker
+                // sans qu'un ChordChangedEvent soit émis (rejouer un accord
+                // déjà "tenu" en mémoire via sustain_mode -- voir
+                // note_hold_tracker.cpp), le résultat de reconcile_chord()
+                // peut changer (départage par fraîcheur) même quand ni
+                // lower_chord_tracker.poll() ni upper_chord_tracker.poll()
+                // n'ont individuellement signalé de changement. On compare
+                // donc directement le texte à afficher plutôt que de se fier
+                // aux événements individuels -- l'appel est bon marché (pas
+                // de MIDI ni d'I/O), donc le faire à chaque tour est sans
+                // impact mesurable sur la boucle temps réel.
                 auto combined = chord_detector::reconcile_chord(
                     lower_chord_tracker.current_chord(), lower_chord_tracker.is_chord_held(),
                     lower_chord_tracker.last_confirmed_at(),
@@ -344,8 +368,12 @@ int main(int argc, char** argv) {
                 // Pour l'affichage dashboard, on ne veut QUE les accords
                 // reellement tenus (confiants) -- chaine vide sinon (voir
                 // reconcile_chord : held=false si aucun accord confiant).
-                status_sender.send_current_chord(
-                    combined.held && combined.chord ? combined.chord->to_string() : "");
+                const std::string chord_to_display =
+                    combined.held && combined.chord ? combined.chord->to_string() : "";
+                if (chord_to_display != last_sent_chord) {
+                    status_sender.send_current_chord(chord_to_display);
+                    last_sent_chord = chord_to_display;
+                }
             }
 
             // 2. Bascule différée arrangeur<->métronome, si son heure est arrivée.
