@@ -124,10 +124,33 @@ std::optional<Chord> ChordAnalyzer::analyze(
             for (double w : tpl.weights) template_max += w;
             const double normalized_score = template_max > 0.0 ? score / template_max : 0.0;
 
-            const bool better =
-                !best.has_value() || normalized_score > best->normalized_score ||
-                (normalized_score == best->normalized_score &&
-                 tpl.intervals.size() < best->tpl->intervals.size());
+            bool better;
+            if (!best.has_value()) {
+                better = true;
+            } else if (normalized_score != best->normalized_score) {
+                better = normalized_score > best->normalized_score;
+            } else if (tpl.intervals.size() != best->tpl->intervals.size()) {
+                better = tpl.intervals.size() < best->tpl->intervals.size();
+            } else {
+                // Égalité parfaite de score ET de taille de template : cas
+                // fréquent d'ambiguïté enharmonique réelle -- un accord
+                // "six" et l'accord m7 de sa relative mineure (ex. D#6 et
+                // Cm7 partagent EXACTEMENT les mêmes notes {C,D#,G,A#}),
+                // de même pour les triades augmentées (symétriques, 3
+                // lectures possibles) et les 7e diminuées (symétriques, 4
+                // lectures). Rien dans le contenu harmonique ne permet de
+                // trancher ; on privilégie par convention la lecture où la
+                // basse jouée EST la fondamentale du candidat (pas besoin de
+                // notation slash), plutôt que de désigner arbitrairement le
+                // premier candidat rencontré dans l'ordre d'itération des
+                // fondamentales (ce qui produisait des résultats comme
+                // "Cm7/D#" au lieu de "D#6" en position fondamentale -- voir
+                // chord_detector_replay et son corpus exhaustif, qui a
+                // révélé systématiquement ce biais).
+                const bool candidate_is_root_position = (root == bass_pitch_class);
+                const bool current_best_is_root_position = (best->root == bass_pitch_class);
+                better = candidate_is_root_position && !current_best_is_root_position;
+            }
 
             if (better) {
                 best = Candidate{static_cast<std::uint8_t>(root), &tpl, score, normalized_score};

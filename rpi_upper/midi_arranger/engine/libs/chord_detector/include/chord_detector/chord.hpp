@@ -8,9 +8,10 @@ namespace arranger::chord_detector {
 enum class ChordQuality {
     Maj, Maj7, Six, Dom7, Dom9, Dom13,
     Min, Min7, Min6, MinMaj7,
-    HalfDiminished, Diminished7, Augmented,
+    Diminished, HalfDiminished, Diminished7, Augmented,
     Sus4, Dom7Sus4, Add9,
-    Dom7Flat9, Dom7Sharp9, Dom7Sharp11, Dom7Sharp5, Dom7Flat5
+    Dom7Flat9, Dom7Sharp9, Dom7Sharp11, Dom7Sharp5, Dom7Flat5,
+    Maj7Flat5, Maj7Sharp5
 };
 
 // Nom court utilisé à la fois pour l'affichage (Chord::to_string) et pour le

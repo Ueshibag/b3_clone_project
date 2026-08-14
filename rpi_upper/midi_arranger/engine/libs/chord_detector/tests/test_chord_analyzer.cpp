@@ -113,3 +113,91 @@ TEST_F(ChordAnalyzerTest, TriadeMineureJoueeSimultanementNestPasEclipseeParUnTem
     EXPECT_EQ(result->to_string(), "Cm");
     EXPECT_DOUBLE_EQ(result->confidence, 1.0);
 }
+
+TEST_F(ChordAnalyzerTest, AmbiguiteEnharmoniqueSixEtRelativeMin7DepartageeParLaBasse) {
+    // Un accord "six" et l'accord m7 de sa relative mineure partagent
+    // EXACTEMENT les mêmes classes de hauteur (ex. D#6 = {D#,G,A#,C} = Cm7),
+    // donc la même confidence normalisée (1.0) et la même taille de
+    // template (4 intervalles chacun) -- aucun moyen de les départager par
+    // le contenu harmonique seul. Révélé systématiquement par
+    // chord_detector_replay sur un corpus exhaustif (12 fondamentales x 21
+    // qualités) : sans règle de départage explicite, l'algorithme retombait
+    // arbitrairement sur le premier candidat rencontré dans l'ordre
+    // d'itération des fondamentales (root=0 avant root=3), produisant
+    // "Cm7/D#" au lieu de "D#6" alors que D# est justement la note la plus
+    // grave jouée. Convention retenue : préférer la lecture où la basse
+    // jouée EST la fondamentale du candidat (pas de slash superflu).
+    std::set<std::uint8_t> pcs = {3, 7, 10, 0};  // D#, G, A#, C
+    auto result = analyzer.analyze(pcs, /*bass=*/3);  // D# a la basse
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result->root, 3);
+    EXPECT_EQ(result->quality, ChordQuality::Six);
+    EXPECT_FALSE(result->is_slash());
+    EXPECT_EQ(result->to_string(), "D#6");
+}
+
+TEST_F(ChordAnalyzerTest, TriadeAugmenteeSymetriqueDepartageeParLaBasse) {
+    // Les triades augmentées sont symétriques (3 lectures possibles pour le
+    // même ensemble de notes, ex. {C,E,G#} = Caug = Eaug = G#aug selon la
+    // fondamentale choisie) -- même règle de départage par la basse.
+    std::set<std::uint8_t> pcs = {4, 8, 0};  // E, G#, C
+    auto result = analyzer.analyze(pcs, /*bass=*/4);  // E a la basse
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result->root, 4);
+    EXPECT_EQ(result->quality, ChordQuality::Augmented);
+    EXPECT_EQ(result->to_string(), "Eaug");
+}
+
+TEST_F(ChordAnalyzerTest, SeptiemeDiminueeSymetriqueDepartageeParLaBasse) {
+    // Les 7e diminuées sont symétriques (4 lectures possibles pour le même
+    // ensemble de notes, ex. {C,D#,F#,A} = Cdim7 = D#dim7 = F#dim7 = Adim7)
+    // -- même règle de départage par la basse.
+    std::set<std::uint8_t> pcs = {3, 6, 9, 0};  // D#, F#, A, C
+    auto result = analyzer.analyze(pcs, /*bass=*/3);  // D# a la basse
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result->root, 3);
+    EXPECT_EQ(result->quality, ChordQuality::Diminished7);
+    EXPECT_EQ(result->to_string(), "D#dim7");
+}
+
+TEST_F(ChordAnalyzerTest, TriadeDiminueeDistincteDeLaSeptiemeDiminuee) {
+    // Bug rapporté : la triade diminuée simple (fondamentale + tierce
+    // mineure + quinte diminuée, SANS 7e -- ex. {C,D#,F#}) n'avait aucun
+    // template dédié : ChordQuality ne contenait que HalfDiminished (m7b5)
+    // et Diminished7, toutes deux avec une 7e. Sans template pour la triade
+    // seule, l'analyseur retombait sur un candidat partiel non pertinent
+    // (ex. "D#m6/C", confidence 0.83, une note manquante) au lieu de
+    // reconnaître "Cdim" à confidence 1.0.
+    std::set<std::uint8_t> pcs = {0, 3, 6};  // C, D#, F#
+    auto result = analyzer.analyze(pcs, /*bass=*/0);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result->root, 0);
+    EXPECT_EQ(result->quality, ChordQuality::Diminished);
+    EXPECT_FALSE(result->is_slash());
+    EXPECT_EQ(result->to_string(), "Cdim");
+    EXPECT_DOUBLE_EQ(result->confidence, 1.0);
+}
+
+TEST_F(ChordAnalyzerTest, Maj7QuinteDiminuee) {
+    // Fondamentale + tierce majeure + quinte diminuée + 7e MAJEURE (distinct
+    // de Dom7Flat5, qui a une 7e mineure). Ex. Cmaj7b5 = {C,E,Gb,B}.
+    std::set<std::uint8_t> pcs = {0, 4, 6, 11};
+    auto result = analyzer.analyze(pcs, /*bass=*/0);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result->root, 0);
+    EXPECT_EQ(result->quality, ChordQuality::Maj7Flat5);
+    EXPECT_EQ(result->to_string(), "Cmaj7b5");
+    EXPECT_DOUBLE_EQ(result->confidence, 1.0);
+}
+
+TEST_F(ChordAnalyzerTest, Maj7QuinteAugmentee) {
+    // Fondamentale + tierce majeure + quinte augmentée + 7e MAJEURE (distinct
+    // de Dom7Sharp5, qui a une 7e mineure). Ex. Cmaj7#5 = {C,E,G#,B}.
+    std::set<std::uint8_t> pcs = {0, 4, 8, 11};
+    auto result = analyzer.analyze(pcs, /*bass=*/0);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result->root, 0);
+    EXPECT_EQ(result->quality, ChordQuality::Maj7Sharp5);
+    EXPECT_EQ(result->to_string(), "Cmaj7#5");
+    EXPECT_DOUBLE_EQ(result->confidence, 1.0);
+}

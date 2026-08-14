@@ -16,7 +16,7 @@ struct QualityInfo {
     const char* display;  // suffixe affiché après la fondamentale, ex. "m7b5"
 };
 
-constexpr std::array<QualityInfo, 21> kQualityTable{{
+constexpr std::array<QualityInfo, 24> kQualityTable{{
     {ChordQuality::Maj, "maj", ""},
     {ChordQuality::Maj7, "maj7", "maj7"},
     {ChordQuality::Six, "six", "6"},
@@ -27,6 +27,7 @@ constexpr std::array<QualityInfo, 21> kQualityTable{{
     {ChordQuality::Min7, "min7", "m7"},
     {ChordQuality::Min6, "min6", "m6"},
     {ChordQuality::MinMaj7, "minmaj7", "m/maj7"},
+    {ChordQuality::Diminished, "dim", "dim"},
     {ChordQuality::HalfDiminished, "m7b5", "m7b5"},
     {ChordQuality::Diminished7, "dim7", "dim7"},
     {ChordQuality::Augmented, "aug", "aug"},
@@ -38,6 +39,8 @@ constexpr std::array<QualityInfo, 21> kQualityTable{{
     {ChordQuality::Dom7Sharp11, "7#11", "7#11"},
     {ChordQuality::Dom7Sharp5, "7#5", "7#5"},
     {ChordQuality::Dom7Flat5, "7b5", "7b5"},
+    {ChordQuality::Maj7Flat5, "maj7b5", "maj7b5"},
+    {ChordQuality::Maj7Sharp5, "maj7#5", "maj7#5"},
 }};
 
 constexpr std::array<const char*, 12> kNoteNames{
