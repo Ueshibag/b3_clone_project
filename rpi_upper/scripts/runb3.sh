@@ -46,6 +46,13 @@ ARRANGER_STYLE_DIR="/home/pi/midi_arranger/styles/Chicago12bar"
 ARRANGER_LOWER_CHANNEL=1
 ARRANGER_UPPER_CHANNEL=0
 ARRANGER_OSC_PORT=9000
+# Notes MIDI GM percussion des clics du métronome -- vide = valeurs par
+# défaut du moteur (Cowbell/Side Stick, voir Metronome::kAccentNote/
+# kRegularNote). À ajuster ICI (sans recompiler) si le volume perçu reste
+# insuffisant avec la soundfont chargée : voir table General MIDI percussion
+# (ex. 49 = Crash Cymbal 1, 42 = Closed Hi-Hat, tres audibles egalement).
+ARRANGER_METRONOME_ACCENT_NOTE=""
+ARRANGER_METRONOME_REGULAR_NOTE=""
 # IP ethernet du RPi lower (lien direct dédié, pas le WiFi) -- voir
 # rpi_lower/config/. À METTRE À JOUR si cette IP change.
 ARRANGER_STATUS_HOST="192.168.10.107"
@@ -55,6 +62,19 @@ ARRANGER_LOG_FILE="$B3_LOG_DIR/arranger_engine.log"
 # --- FluidSynth : synthétiseur de l'arrangeur (basse/batterie/piano/guitare/
 # cordes -- PAS setBfree, qui n'émule qu'un orgue Hammond et ne sait pas
 # rendre ces instruments) ---------------------------------------------------
+# Gain global (-g fluidsynth) : le défaut FluidSynth est 0.2, délibérément
+# bas pour éviter tout écrêtage avec beaucoup de voix simultanées -- sans
+# rapport avec le niveau de setBfree (moteur de synthèse totalement
+# différent, propre étage de gain interne). Si TOUTE la sortie FluidSynth
+# (métronome ET instruments de l'arrangeur) semble faible par rapport à
+# l'orgue, c'est ce réglage qu'il faut remonter en premier, PAS le volume
+# ALSA "Master" (qui agit après le mixage, uniformément sur tout -- monter
+# Master pour compenser un FluidSynth trop bas monte aussi l'orgue déjà bien
+# réglé). Valeurs valides : 0 < gain < 10 (voir `fluidsynth --help`).
+# Augmenter PROGRESSIVEMENT (ex. 1.0, puis 2.0...) et vérifier l'absence
+# d'écrêtage/saturation à pleine polyphonie (accord tenu + plusieurs
+# instruments simultanés) avant de valider une valeur définitive.
+FLUIDSYNTH_GAIN="1.5"
 FLUIDSYNTH_BIN="/usr/bin/fluidsynth"
 SOUNDFONT_PATH="/home/pi/soundfonts/GeneralUser-GS.sf2"
 FLUIDSYNTH_MIDI_CLIENT_NAME="fluidsynth_arranger"  # passe a fluidsynth mais n'affecte pas le nom du port pw-link (voir FLUIDSYNTH_MIDI_IN_PATTERN plus bas)
@@ -113,6 +133,15 @@ SYSTEM_PLAYBACK_R_PATTERN="platform-soc_107c000000_sound.stereo-fallback:playbac
 DASHBOARD_PYTHON="$B3_HOME/.venv/bin/python"
 DASHBOARD_SCRIPT="$B3_HOME/b3_up_gui.py"
 
+# --- Volume ALSA ("Master") --------------------------------------------------
+# Voir set_master_volume/ramp_master_volume dans b3_lib.sh. MASTER_VOLUME_CARD
+# reste vide par defaut (carte ALSA par defaut) -- a renseigner seulement si
+# plusieurs cartes son sont presentes sur ce Pi et que "Master" est ambigu
+# (verifier avec `aplay -l` puis `amixer -c <N> controls`).
+MASTER_VOLUME_CARD=""
+MASTER_VOLUME_FLOOR=0
+MASTER_VOLUME_TARGET=95
+
 SYNC_BYTE='X'
 
 # Must match HANDSHAKE_ACK_CHANNEL/CONTROLLER/VALUE in b3_common.h on the
@@ -123,6 +152,15 @@ HANDSHAKE_ACK_VALUE=127
 HANDSHAKE_TIMEOUT_S=5
 
 log "=== runb3: startup ==="
+
+# Volume au plancher AVANT de lancer quoi que ce soit qui produit du son
+# (ttymidi, setBfree, l'arrangeur, FluidSynth) -- toute l'initialisation de
+# la chaine audio se fait ainsi dans le silence ou presque. La remontee
+# progressive au volume cible n'intervient qu'en tout dernier, une fois la
+# chaine complete confirmee etablie (voir fin de script) -- voir le
+# commentaire de section dans b3_lib.sh pour le raisonnement complet.
+set_master_volume "$MASTER_VOLUME_FLOOR"
+log "Volume Master : plancher a ${MASTER_VOLUME_FLOOR}% (securite anti-pop, remontee en fin de script)."
 
 if [[ "$FLUIDSYNTH_AUDIO_OUT_L_PATTERN" == CHANGEME_* || "$FLUIDSYNTH_AUDIO_OUT_R_PATTERN" == CHANGEME_* ]]; then
     log "ERROR: FLUIDSYNTH_AUDIO_OUT_L_PATTERN/R_PATTERN n'ont pas ete verifies sur ce Pi."
@@ -177,10 +215,15 @@ log "pw-jack setBfree : OK (PID $SETBFREE_PID)"
 # ---------------------------------------------------------------------------
 # arranger_engine : arrangeur automatique (accompagnement rythmique)
 # ---------------------------------------------------------------------------
+ARRANGER_EXTRA_ARGS=()
+[ -n "$ARRANGER_METRONOME_ACCENT_NOTE" ] && ARRANGER_EXTRA_ARGS+=(--metronome-accent-note "$ARRANGER_METRONOME_ACCENT_NOTE")
+[ -n "$ARRANGER_METRONOME_REGULAR_NOTE" ] && ARRANGER_EXTRA_ARGS+=(--metronome-regular-note "$ARRANGER_METRONOME_REGULAR_NOTE")
+
 "$ARRANGER_BIN" --style "$ARRANGER_STYLE_DIR" \
     --lower-channel "$ARRANGER_LOWER_CHANNEL" --upper-channel "$ARRANGER_UPPER_CHANNEL" \
     --osc-port "$ARRANGER_OSC_PORT" \
     --status-host "$ARRANGER_STATUS_HOST" --status-port "$ARRANGER_STATUS_PORT" \
+    "${ARRANGER_EXTRA_ARGS[@]}" \
     >> "$ARRANGER_LOG_FILE" 2>&1 &
 ARRANGER_PID=$!
 
@@ -195,6 +238,7 @@ log "arranger_engine : OK (PID $ARRANGER_PID)"
 # par l'arrangeur (basse/batterie/piano/guitare/cordes)
 # ---------------------------------------------------------------------------
 /usr/bin/pw-jack "$FLUIDSYNTH_BIN" -a jack -m alsa_seq -o midi.alsa_seq.id="$FLUIDSYNTH_MIDI_CLIENT_NAME" \
+    -g "$FLUIDSYNTH_GAIN" \
     -is "$SOUNDFONT_PATH" >> "$FLUIDSYNTH_LOG_FILE" 2>&1 &
 FLUIDSYNTH_PID=$!
 
@@ -341,6 +385,11 @@ if ! wait_for_handshake_ack "$ALSA_PORT_NAME" "$HANDSHAKE_ACK_CHANNEL" "$HANDSHA
 fi
 
 log "Drawbars and controls initialized (acknowledgement received from firmware)."
+
+# Chaine audio et handshake confirmes : on peut remonter le volume en toute
+# securite, PROGRESSIVEMENT (anti-pop) -- voir set_master_volume au tout
+# debut du script et ramp_master_volume dans b3_lib.sh.
+ramp_master_volume "$MASTER_VOLUME_TARGET"
 
 log "=== runb3: completed successfully ==="
 exit 0

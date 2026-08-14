@@ -29,3 +29,13 @@ TEST(FakeMidiPort, SendOutputEnregistreLesEvenementsEnvoyes) {
     EXPECT_TRUE(port.sent_events()[0].is_note_on);
     EXPECT_FALSE(port.sent_events()[1].is_note_on);
 }
+
+TEST(FakeMidiPort, SendControlChangeEnregistreLesEvenementsEnvoyes) {
+    FakeMidiPort port;
+    port.send_control_change(9, 7, 127);  // Channel Volume max sur le canal percussion
+
+    ASSERT_EQ(port.sent_control_changes().size(), 1u);
+    EXPECT_EQ(port.sent_control_changes()[0].channel, 9);
+    EXPECT_EQ(port.sent_control_changes()[0].controller, 7);
+    EXPECT_EQ(port.sent_control_changes()[0].value, 127);
+}

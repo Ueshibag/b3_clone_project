@@ -34,8 +34,10 @@
 // Usage :
 //   arranger_engine --style <dossier_style> --upper-channel <canal> [--osc-port 9000]
 //                    [--lower-channel 1] [--status-host <ip>] [--status-port 9001]
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <csignal>
 #include <filesystem>
 #include <iostream>
@@ -79,6 +81,8 @@ struct Config {
     bool upper_channel_set = false;
     std::string status_host = "127.0.0.1";
     int status_port = 9001;
+    std::uint8_t metronome_accent_note = metronome::Metronome::kAccentNote;
+    std::uint8_t metronome_regular_note = metronome::Metronome::kRegularNote;
 };
 
 Config parse_args(int argc, char** argv) {
@@ -98,6 +102,10 @@ Config parse_args(int argc, char** argv) {
         }
         else if (arg == "--status-host") cfg.status_host = next();
         else if (arg == "--status-port") cfg.status_port = std::stoi(next());
+        else if (arg == "--metronome-accent-note")
+            cfg.metronome_accent_note = static_cast<std::uint8_t>(std::stoi(next()));
+        else if (arg == "--metronome-regular-note")
+            cfg.metronome_regular_note = static_cast<std::uint8_t>(std::stoi(next()));
         else throw std::runtime_error("Argument inconnu: " + arg);
     }
     if (cfg.style_dir.empty()) throw std::runtime_error("--style <dossier> est requis");
@@ -164,7 +172,8 @@ int main(int argc, char** argv) {
     } catch (const std::exception& e) {
         std::cerr << "Erreur: " << e.what() << "\n";
         std::cerr << "Usage: arranger_engine --style <dossier> --upper-channel <canal> "
-                     "[--osc-port 9000] [--lower-channel 1] [--status-host <ip>] [--status-port 9001]\n";
+                     "[--osc-port 9000] [--lower-channel 1] [--status-host <ip>] [--status-port 9001] "
+                     "[--metronome-accent-note 56] [--metronome-regular-note 37]\n";
         return 1;
     }
 
@@ -200,7 +209,8 @@ int main(int argc, char** argv) {
         shared.transport = std::make_unique<transport_fsm::TransportFSM>(*shared.style);
         humanize_engine::HumanizeEngine humanizer;
         audio_bridge::RealtimeNoteScheduler scheduler(port);
-        metronome::Metronome metronome_engine;
+        metronome::Metronome metronome_engine(metronome::Metronome::kDefaultTempoBpm,
+                                               config.metronome_accent_note, config.metronome_regular_note);
         osc_control::OscStatusSender status_sender(config.status_host, config.status_port);
 
         audio_bridge::configure_instruments(*shared.style, port);
@@ -293,6 +303,18 @@ int main(int argc, char** argv) {
                                 shared.pending_switch_tempo = shared.arranger_tempo_bpm;
                             } else if (shared.mode == PlaybackMode::Idle) {
                                 metronome_engine.start(Clock::now());
+                                // Channel Volume (CC7) forcé au maximum sur le
+                                // canal du métronome : la vélocité des clics
+                                // (Metronome::kAccentNote/kRegularNote) ne
+                                // suffit pas seule à garantir le volume
+                                // maximal si le synthé (FluidSynth) applique
+                                // encore sa valeur GM par défaut pour ce
+                                // canal (100/127, PAS 127 -- un plafond
+                                // invisible qui s'ajoute à la vélocité, sans
+                                // rapport avec le potentiomètre MASTER du
+                                // dashboard) -- voir bug rapporté : métronome
+                                // insuffisant même MASTER poussé à fond.
+                                port.send_control_change(metronome::Metronome::kMidiChannel, 7, 127);
                                 shared.mode = PlaybackMode::Metronome;
                             }
                         } else if constexpr (std::is_same_v<T, osc_control::MetronomeStopCommand>) {
@@ -391,6 +413,12 @@ int main(int argc, char** argv) {
                     if (*shared.pending_switch_target == PlaybackMode::Metronome) {
                         metronome_engine.set_tempo_bpm(shared.pending_switch_tempo);
                         metronome_engine.start(*shared.pending_switch_time);
+                        // Voir le commentaire jumeau plus haut (démarrage
+                        // immédiat depuis Idle) -- même raison, même correctif,
+                        // pour ce second point d'entrée dans le mode Metronome
+                        // (bascule différée, alignée sur la mesure, depuis
+                        // Arranger).
+                        port.send_control_change(metronome::Metronome::kMidiChannel, 7, 127);
                         shared.mode = PlaybackMode::Metronome;
                     } else {
                         shared.arranger_tempo_bpm = shared.pending_switch_tempo;
@@ -466,7 +494,35 @@ int main(int argc, char** argv) {
                     }
                 }
             } else if (mode_snapshot == PlaybackMode::Metronome) {
-                for (const auto& click : metronome_engine.tick(now)) port.send_output(click);
+                // Le potentiomètre MASTER (ARRANGER-VOLUME, dashboard) ne
+                // pilotait jusqu'ici que PatternSequencer::master_volume_,
+                // lequel n'affecte QUE les pistes de l'arrangeur (basse/
+                // batterie/piano/guitare/cordes) -- voir
+                // PatternSequencer::render(). Le métronome est une classe
+                // volontairement indépendante (voir metronome.hpp : "cette
+                // classe ne connaît rien de transport_fsm/pattern_sequencer"),
+                // ses clics étaient donc envoyés à vélocité FIXE
+                // (Metronome::kAccentNote/kRegularNote), insensibles à ce
+                // potentiomètre -- même au maximum, le métronome restait à
+                // son volume de base (bug rapporté). On applique ici le même
+                // master_volume, sans que Metronome lui-même n'ait besoin
+                // d'en savoir quoi que ce soit (l'indépendance architecturale
+                // de la classe reste intacte, c'est l'orchestrateur qui
+                // combine les deux) -- clampé à [1,127] pour ne jamais
+                // produire un Note On de vélocité 0 (silencieux/ambigu avec
+                // un Note Off en MIDI).
+                double master_volume;
+                {
+                    std::lock_guard<std::mutex> lock(shared.mutex);
+                    master_volume = shared.sequencer->master_volume();
+                }
+                for (auto click : metronome_engine.tick(now)) {
+                    if (click.is_note_on) {
+                        click.velocity = static_cast<std::uint8_t>(std::clamp(
+                            static_cast<int>(std::lround(click.velocity * master_volume)), 1, 127));
+                    }
+                    port.send_output(click);
+                }
             }
 
             // 4. Suivi du temps courant dans la mesure (pilote les 4 LEDs du

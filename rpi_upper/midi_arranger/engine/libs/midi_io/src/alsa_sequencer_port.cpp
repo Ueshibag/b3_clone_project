@@ -74,4 +74,15 @@ void AlsaSequencerPort::send_program_change(std::uint8_t channel, std::uint8_t p
     snd_seq_event_output_direct(handle_, &ev);
 }
 
+void AlsaSequencerPort::send_control_change(std::uint8_t channel, std::uint8_t controller,
+                                             std::uint8_t value) {
+    snd_seq_event_t ev;
+    snd_seq_ev_clear(&ev);
+    snd_seq_ev_set_source(&ev, output_port_);
+    snd_seq_ev_set_subs(&ev);
+    snd_seq_ev_set_direct(&ev);
+    snd_seq_ev_set_controller(&ev, channel, controller, value);
+    snd_seq_event_output_direct(handle_, &ev);
+}
+
 }  // namespace arranger::midi_io

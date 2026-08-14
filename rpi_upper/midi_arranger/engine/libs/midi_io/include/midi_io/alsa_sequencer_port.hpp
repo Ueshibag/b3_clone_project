@@ -35,6 +35,7 @@ public:
     [[nodiscard]] std::optional<MidiInputEvent> poll_input() override;
     void send_output(const MidiOutputEvent& event) override;
     void send_program_change(std::uint8_t channel, std::uint8_t program) override;
+    void send_control_change(std::uint8_t channel, std::uint8_t controller, std::uint8_t value) override;
 
     [[nodiscard]] int input_port_id() const { return input_port_; }
     [[nodiscard]] int output_port_id() const { return output_port_; }

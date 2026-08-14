@@ -31,12 +31,24 @@ public:
     static constexpr double kMaxTempoBpm = 160.0;
     static constexpr double kDefaultTempoBpm = 60.0;
 
-    // Notes MIDI GM percussion (canal 9) utilisées pour le clic : timbre
-    // différent entre le temps fort et les temps faibles.
-    static constexpr std::uint8_t kAccentNote = 75;   // Claves
-    static constexpr std::uint8_t kRegularNote = 76;  // Hi Wood Block
+    // Notes MIDI GM percussion (canal 9) utilisées pour le clic par défaut :
+    // timbre différent entre le temps fort et les temps faibles. Choisies
+    // pour leur caractère perçant (Cowbell/Side Stick, réputés pour "couper"
+    // dans un mix) -- Claves/Hi Wood Block (les valeurs d'origine) sont des
+    // sons d'accompagnement discrets dans la quasi-totalité des soundfonts
+    // GM, insuffisants pour un métronome qu'on doit entendre en jouant (voir
+    // bug rapporté : volume insuffisant même vélocité et Channel Volume au
+    // maximum -- la nature du sample lui-même était en cause, pas le
+    // volume). Personnalisables via --metronome-accent-note/
+    // --metronome-regular-note (voir main.cpp) pour ajuster empiriquement
+    // sans recompiler, le rendu réel dépendant de la soundfont chargée.
+    static constexpr std::uint8_t kMidiChannel = 9;
+    static constexpr std::uint8_t kAccentNote = 56;   // Cowbell
+    static constexpr std::uint8_t kRegularNote = 37;  // Side Stick
 
-    explicit Metronome(double initial_tempo_bpm = kDefaultTempoBpm);
+    explicit Metronome(double initial_tempo_bpm = kDefaultTempoBpm,
+                        std::uint8_t accent_note = kAccentNote,
+                        std::uint8_t regular_note = kRegularNote);
 
     void set_tempo_bpm(double bpm);
     [[nodiscard]] double tempo_bpm() const { return tempo_bpm_; }
@@ -73,6 +85,8 @@ public:
 
 private:
     double tempo_bpm_;
+    std::uint8_t accent_note_;
+    std::uint8_t regular_note_;
     Meter meter_ = Meter::FourFour;
     bool running_ = false;
     int current_beat_ = 0;

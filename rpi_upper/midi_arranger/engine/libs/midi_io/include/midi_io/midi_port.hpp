@@ -28,6 +28,15 @@ public:
     // instrument (voir style_library::InstrumentConfig::program et
     // audio_bridge::configure_instruments).
     virtual void send_program_change(std::uint8_t channel, std::uint8_t program) = 0;
+
+    // Envoie un Control Change générique (controller/value 0-127) sur le
+    // canal donné -- utilisé notamment pour forcer le Channel Volume (CC7)
+    // à son maximum sur des canaux dont le volume "logique" est piloté
+    // ailleurs (vélocité des notes, voir Metronome/PatternSequencer), pour
+    // ne jamais dépendre silencieusement de la valeur par défaut GM (100,
+    // pas 127) comme plafond invisible -- voir main.cpp, démarrage du mode
+    // Metronome.
+    virtual void send_control_change(std::uint8_t channel, std::uint8_t controller, std::uint8_t value) = 0;
 };
 
 // Implémentation factice, entièrement en mémoire : les tests y déposent des
@@ -51,6 +60,10 @@ public:
         sent_program_changes_.push_back({channel, program});
     }
 
+    void send_control_change(std::uint8_t channel, std::uint8_t controller, std::uint8_t value) override {
+        sent_control_changes_.push_back({channel, controller, value});
+    }
+
     [[nodiscard]] const std::vector<MidiOutputEvent>& sent_events() const { return sent_events_; }
 
     struct ProgramChangeRecord {
@@ -61,10 +74,20 @@ public:
         return sent_program_changes_;
     }
 
+    struct ControlChangeRecord {
+        std::uint8_t channel;
+        std::uint8_t controller;
+        std::uint8_t value;
+    };
+    [[nodiscard]] const std::vector<ControlChangeRecord>& sent_control_changes() const {
+        return sent_control_changes_;
+    }
+
 private:
     std::deque<MidiInputEvent> pending_input_;
     std::vector<MidiOutputEvent> sent_events_;
     std::vector<ProgramChangeRecord> sent_program_changes_;
+    std::vector<ControlChangeRecord> sent_control_changes_;
 };
 
 }  // namespace arranger::midi_io

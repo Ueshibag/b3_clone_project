@@ -184,6 +184,74 @@ kill_and_wait() {
 }
 
 # ---------------------------------------------------------------------------
+# Volume helpers (amixer)
+# ---------------------------------------------------------------------------
+# Un changement de volume ALSA brutal (mute -> niveau final en une seule
+# commande) peut produire un "pop"/a-coup audible sur les HP connectes en
+# sortie, en particulier juste apres la mise sous tension quand la chaine
+# audio (setBfree, FluidSynth, connexions pw-link) n'est pas encore stable.
+# Convention retenue dans runb3.sh : demarrer avec le volume au plancher
+# (set_master_volume "$MASTER_VOLUME_FLOOR", appele TRES TOT, avant meme de
+# lancer setBfree/FluidSynth -- toute l'initialisation se fait donc dans le
+# silence ou presque), puis remonter PROGRESSIVEMENT au volume cible
+# (ramp_master_volume) une fois toute la chaine audio confirmee etablie, en
+# tout dernier -- pas l'inverse.
+
+# set_master_volume <percent>
+#
+# Regle le volume ALSA "Master" au pourcentage donne, SANS progressivite --
+# reserve au reglage du plancher de securite en tout debut de script, ou
+# utilise en interne par ramp_master_volume ci-dessous. Pour tout changement
+# de volume audible en cours de fonctionnement, utiliser ramp_master_volume,
+# pas cette fonction directement.
+#
+# Respecte MASTER_VOLUME_CARD si definie (index ou nom de carte ALSA, passe
+# a `amixer -c`) -- necessaire si plusieurs cartes son sont presentes et que
+# "Master" existe sur plusieurs d'entre elles (verifier avec `aplay -l` puis
+# `amixer -c <N> controls` sur le Pi cible).
+set_master_volume() {
+    local percent="$1"
+    local card_opt=()
+    [ -n "${MASTER_VOLUME_CARD:-}" ] && card_opt=(-c "$MASTER_VOLUME_CARD")
+    amixer -q "${card_opt[@]}" sset Master "${percent}%" unmute 2>/dev/null
+}
+
+# ramp_master_volume <target_percent> [steps] [step_delay_s]
+#
+# Monte le volume ALSA "Master" PROGRESSIVEMENT depuis son niveau actuel
+# jusqu'a <target_percent>, par petits paliers espaces de <step_delay_s>
+# secondes (defaut : 20 paliers de 0.05s, soit ~1s au total) -- voir le
+# commentaire de section ci-dessus pour le contexte (evite un a-coup brutal
+# sur les HP). Si le volume actuel est deja au niveau cible ou au-dessus, le
+# regle directement sans rampe (rien a lisser dans ce sens).
+ramp_master_volume() {
+    local target="$1" steps="${2:-20}" step_delay="${3:-0.05}"
+    local card_opt=() current step_pct i
+    [ -n "${MASTER_VOLUME_CARD:-}" ] && card_opt=(-c "$MASTER_VOLUME_CARD")
+
+    current="$(amixer "${card_opt[@]}" sget Master 2>/dev/null | grep -oE '[0-9]+%' | head -n1 | tr -d '%')"
+    if [ -z "$current" ]; then
+        log "WARNING: impossible de lire le volume Master actuel (verifier MASTER_VOLUME_CARD / que le controle 'Master' existe -- voir 'amixer controls'), on part de 0."
+        current=0
+    fi
+
+    if (( target <= current )); then
+        set_master_volume "$target"
+        log "Volume Master : $target% (deja au niveau cible ou au-dessus, pas de rampe necessaire)."
+        return 0
+    fi
+
+    log "Volume Master : rampe progressive de ${current}% a ${target}% (${steps} paliers, anti-pop)..."
+    for (( i = 1; i <= steps; i++ )); do
+        step_pct=$(( current + (target - current) * i / steps ))
+        set_master_volume "$step_pct"
+        sleep "$step_delay"
+    done
+    set_master_volume "$target"  # garantit la valeur exacte en fin de rampe (arrondis des paliers)
+    log "Volume Master : $target% atteint."
+}
+
+# ---------------------------------------------------------------------------
 # pw-link helpers (replace qpwgraph for establishing connections)
 # ---------------------------------------------------------------------------
 
