@@ -68,6 +68,24 @@ Bass, channel 10 = Standard Drum Kit).
 Treat this step as producing a *hypothesis* to verify in step 4, not a
 final answer.
 
+**Why this matters more than it looks.** Nothing downstream re-checks
+this hypothesis for you:
+- **Step 5** consumes the channel→instrument mapping *as-is* to build the
+  extracted sections — it doesn't verify it, it relies on it.
+- **Step 6** is purely mechanical (tick-length fixup) — it never looks at
+  instrument identity.
+- **Step 7** only validates JSON structure (`StyleLoader::load_from_directory`)
+  — a style with a channel mapped to the wrong role still loads
+  "successfully," because structural validity and musical correctness
+  are two different things.
+- **Step 8** is the only other point where a wrong guess surfaces — but by
+  then it's mixed into the full arrangement, which makes it considerably
+  harder to tell *which* channel is misidentified than catching it here,
+  in isolation.
+
+In other words: whatever you conclude in this step propagates silently
+all the way to the final listening pass unless step 4 catches it first.
+
 ## Step 4 — Verify by ear, one isolated channel at a time
 
 Render each channel on its own (mute/strip every other channel) through
