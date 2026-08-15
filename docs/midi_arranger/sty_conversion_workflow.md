@@ -109,11 +109,12 @@ To systematically audition every channel in turn, use
 scripts/audition_channels.sh sortie.csv full.mid ~/GeneralUser-GS.sf2
 ```
 
-Press Ctrl+C during playback to skip to the next channel — the script
-traps `INT` around the loop so Ctrl+C only interrupts the current
-`fluidsynth` call, not the whole script (see the comment in the script
-for why that matters: without it, Ctrl+C sends SIGINT to the whole
-foreground process group, which can kill the loop itself).
+At each channel's `fluidsynth` prompt, type `quit` + Enter to move to the
+next one — that's fluidsynth's own interactive shell command (it runs
+without `-i` here, so it drops into its normal interactive prompt rather
+than exiting on its own). The script still traps `INT` around the loop as
+a defensive fallback in case Ctrl+C is used instead of `quit`, but `quit`
+is the intended way to advance.
 
 Channel numbering follows the project's convention: **0-indexed (0-15)**,
 matching the raw MIDI byte, not the 1-16 display convention some
