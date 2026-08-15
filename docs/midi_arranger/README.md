@@ -10,3 +10,5 @@ dupliquée ou arbitrairement rangée d'un seul côté.
   patterns MIDI, `roles.json`)
 - `architecture_arrangeur.mermaid` — diagramme d'architecture du moteur
 - `decisions.md` — décisions de conception actées au fil du projet
+- `sty_conversion_workflow.md` — flux détaillé (en anglais) de conversion
+  d'un fichier `.STY` Yamaha vers notre format de style
