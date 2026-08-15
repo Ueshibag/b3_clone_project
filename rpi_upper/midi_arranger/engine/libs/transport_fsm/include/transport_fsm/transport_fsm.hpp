@@ -46,7 +46,14 @@ public:
 
     // Commandes utilisateur (typiquement déclenchées depuis le dashboard via
     // OSC). N'ont d'effet qu'au prochain appel à advance_to_next_pattern() --
-    // jamais en plein milieu d'un pattern en cours.
+    // jamais en plein milieu d'un pattern en cours. Un pattern "main" peut
+    // représenter PLUSIEURS mesures (ex. 4, 8, voire 12 pour un style blues
+    // 12 mesures -- voir rpi_upper/midi_arranger/styles/*/patterns/*.mid) :
+    // STOP/FILL/BREAK n'interrompent donc jamais un pattern en cours de
+    // route, même long -- choix délibéré, pas une limitation à corriger
+    // (couper en plein milieu casserait la ligne de basse/batterie en
+    // cours). Décision confirmée explicitement suite à un signalement
+    // utilisateur sur STOP qui "laissait jouer plusieurs mesures".
     //
     // `intro_variant`/`ending_variant` : index dans style.sections["intro"]
     // ou ["ending"] (0-based). std::nullopt = rotation automatique habituelle.
