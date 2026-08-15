@@ -35,7 +35,7 @@ file needs the SMF chunk extracted first before `midicsv` can read it.
 ## Step 2 — Locate the sections
 
 ```bash
-grep "Marker_t" sortie.csv
+grep "Marker_t" sortie.csv > sections.txt
 ```
 
 Yamaha styles embed text markers naming each section directly in the MIDI
@@ -47,8 +47,8 @@ on this Yamaha convention, so the mapping from marker text to our pattern
 id is usually mechanical.
 
 Each section's length in ticks is simply the tick-time delta between one
-marker and the next. Write these boundaries down (or better, into a small
-notes file) — step 5's extraction script needs them.
+marker and the next. `sections.txt` is the reference for these boundaries
+— step 5's extraction script needs them.
 
 ## Step 3 — Identify channels and instrument roles
 
@@ -70,18 +70,82 @@ final answer.
 
 ## Step 4 — Verify by ear, one isolated channel at a time
 
-Render each channel on its own (mute/strip every other channel, or export
-a single-channel MIDI file) through FluidSynth with a GM soundfont, and
-listen.
+Render each channel on its own (mute/strip every other channel) through
+FluidSynth with a GM soundfont, and listen.
+
+Use `scripts/isolate_channel.py` (repo root) for the extraction — it
+strips every message that isn't on the target channel while correctly
+re-timing what's left: the delta-time of each *discarded* message is
+carried forward and added to the next *kept* message's delta-time, so the
+isolated channel's absolute timing stays exactly correct instead of
+compressing the silences between its notes. Meta messages (tempo, time
+signature) have no channel and are always kept.
 
 ```bash
-fluidsynth -a alsa -m alsa_seq /path/to/soundfont.sf2 channel_isolated.mid
+# Isolate channel 0 from an already-extracted section
+python3 scripts/isolate_channel.py main_a.mid main_a_channel0.mid --channel 0
+
+# Listen
+fluidsynth -a alsa -m alsa_seq ~/GeneralUser-GS.sf2 main_a_channel0.mid
 ```
+
+To quickly audition every channel in turn:
+
+```bash
+for ch in 0 1 2 3 4 5 6 7; do
+    python3 scripts/isolate_channel.py main_a.mid /tmp/ch${ch}.mid --channel $ch
+    echo "=== Channel $ch — Ctrl+C to move to the next one ==="
+    fluidsynth -a alsa -m alsa_seq ~/GeneralUser-GS.sf2 /tmp/ch${ch}.mid
+done
+```
+
+Channel numbering follows the project's convention: **0-indexed (0-15)**,
+matching the raw MIDI byte, not the 1-16 display convention some
+hardware/DAWs use.
 
 This is the step that actually confirms a channel's real musical role —
 walking bass line, comping guitar stabs, sustained pad, drum kit, etc.
 Yamaha's own metadata is a good starting hypothesis but not always
 accurate enough to skip this check.
+
+**What you're actually listening for.** The goal is not to name the GM
+instrument you hear — it's to identify the channel's *functional role* in
+our own instrument vocabulary (`drums`, `bass`, `guitar`, `piano`,
+`strings`, see `spec_bibliotheque_styles.md`), because that's what
+determines how `pattern_sequencer`/`voicing_engine` render it (e.g.
+sustained chords vs. filtered rhythmic stabs). The timbre Yamaha happened
+to assign to that channel doesn't have to match the timbre we eventually
+choose in our own `style.json` — "I hear a piano on channel 0" is not by
+itself an actionable conclusion. Ask instead: *what is this channel
+doing*, not *what does it sound like*.
+
+Rough listening guide:
+
+| What you hear | Likely role |
+|---|---|
+| Single notes only (no chords), low register, follows the harmony | `bass` |
+| Percussive, unpitched, no clear melody | `drums` |
+| Short, punchy chord stabs, syncopated ("chunk-chunk") | `guitar` (comping) |
+| Long sustained chords, little rhythmic movement | `strings` / pad |
+| Chords or arpeggios, denser/wider voicing than the guitar-style stabs | `piano` |
+
+**When it's genuinely ambiguous** (piano vs. guitar comping is the usual
+culprit — both often play short supporting chords): fall back on step 3's
+`Program_c` hypothesis as a *tie-breaker*, not a starting assumption. A
+wrong call here isn't fatal — it will surface at step 8's full listening
+pass, just harder to pinpoint amid the full mix than it would have been
+here.
+
+**Note on soundfonts:** FluidSynth does not ship with one — the package
+only provides the synthesis engine. Reuse the same GeneralUser GS file
+already deployed for the arranger's own accompaniment (see
+`decisions.md`), so what you hear while vetting a style matches what the
+real hardware will eventually play:
+
+```bash
+curl -L -o ~/GeneralUser-GS.sf2 \
+    https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/main/GeneralUser-GS.sf2
+```
 
 ## Step 5 — Automated section extraction
 
@@ -126,7 +190,9 @@ glitches, a transposition error, etc.
 ## Prerequisites checklist before starting
 
 - [ ] `midicsv` installed
+- [ ] `mido` installed (`pip install mido --break-system-packages`) — used
+      by `scripts/isolate_channel.py`
 - [ ] The purchased `.sty` file
-- [ ] A GM soundfont for listening checks (GeneralUser GS is already in
-      use elsewhere in this project)
+- [ ] A GM soundfont for listening checks — FluidSynth does **not** bundle
+      one, download GeneralUser GS (see step 4) if not already on hand
 - [ ] `build_all_sections.py` and the engine build (for steps 5-8)
