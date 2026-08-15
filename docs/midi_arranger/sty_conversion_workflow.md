@@ -48,48 +48,17 @@ id is usually mechanical.
 
 Each section's length in ticks is simply the tick-time delta between one
 marker and the next. `sections.txt` is the reference for these boundaries
-— step 5's extraction script needs them.
+— step 4's extraction script needs them.
 
-## Step 3 — Identify channels and instrument roles
-
-Scan for `Program_c` (Program Change) events, one per channel, to get a
-first hypothesis of what each channel plays (e.g. channel 2 = Acoustic
-Bass, channel 10 = Standard Drum Kit).
-
-**Don't trust this alone.** Two caveats specific to Yamaha styles:
-- Custom/proprietary voices are often selected via Bank Select
-  (`Control_c` 0 and 32) *combined* with the program number, not the GM
-  program number alone — the raw `Program_c` value can be misleading on
-  its own.
-- Yamaha's internal channel layout convention (roughly: Rhythm1, Rhythm2,
-  Bass, Chord1, Chord2, Pad, Phrase1, Phrase2 across channels 1-8) is a
-  strong prior, but individual styles do deviate from it.
-
-Treat this step as producing a *hypothesis* to verify in step 4, not a
-final answer.
-
-**Why this matters more than it looks.** Nothing downstream re-checks
-this hypothesis for you:
-- **Step 5** consumes the channel→instrument mapping *as-is* to build the
-  extracted sections — it doesn't verify it, it relies on it.
-- **Step 6** is purely mechanical (tick-length fixup) — it never looks at
-  instrument identity.
-- **Step 7** only validates JSON structure (`StyleLoader::load_from_directory`)
-  — a style with a channel mapped to the wrong role still loads
-  "successfully," because structural validity and musical correctness
-  are two different things.
-- **Step 8** is the only other point where a wrong guess surfaces — but by
-  then it's mixed into the full arrangement, which makes it considerably
-  harder to tell *which* channel is misidentified than catching it here,
-  in isolation.
-
-In other words: whatever you conclude in this step propagates silently
-all the way to the final listening pass unless step 4 catches it first.
-
-## Step 4 — Verify by ear, one isolated channel at a time
+## Step 3 — Verify by ear, one isolated channel at a time
 
 Render each channel on its own (mute/strip every other channel) through
-FluidSynth with a GM soundfont, and listen.
+FluidSynth with a GM soundfont, and listen. This is the *only* step that
+identifies each channel's role — there's no upfront hypothesis to form
+first (an earlier version of this workflow scanned `Program_c` events for
+a preliminary guess, but that added no precision beyond what systematic
+listening already gives, since every channel gets auditioned here
+regardless — see `decisions.md`).
 
 Use `scripts/isolate_channel.py` (repo root) for the extraction — it
 strips every message that isn't on the target channel while correctly
@@ -107,7 +76,7 @@ python3 scripts/isolate_channel.py main_a.mid main_a_channel0.mid --channel 0
 fluidsynth -a alsa -m alsa_seq ~/GeneralUser-GS.sf2 main_a_channel0.mid
 ```
 
-To quickly audition every channel in turn:
+To systematically audition every channel in turn:
 
 ```bash
 for ch in 0 1 2 3 4 5 6 7; do
@@ -120,11 +89,6 @@ done
 Channel numbering follows the project's convention: **0-indexed (0-15)**,
 matching the raw MIDI byte, not the 1-16 display convention some
 hardware/DAWs use.
-
-This is the step that actually confirms a channel's real musical role —
-walking bass line, comping guitar stabs, sustained pad, drum kit, etc.
-Yamaha's own metadata is a good starting hypothesis but not always
-accurate enough to skip this check.
 
 **What you're actually listening for.** The goal is not to name the GM
 instrument you hear — it's to identify the channel's *functional role* in
@@ -148,11 +112,12 @@ Rough listening guide:
 | Chords or arpeggios, denser/wider voicing than the guitar-style stabs | `piano` |
 
 **When it's genuinely ambiguous** (piano vs. guitar comping is the usual
-culprit — both often play short supporting chords): fall back on step 3's
-`Program_c` hypothesis as a *tie-breaker*, not a starting assumption. A
-wrong call here isn't fatal — it will surface at step 8's full listening
-pass, just harder to pinpoint amid the full mix than it would have been
-here.
+culprit — both often play short supporting chords): compare voicing
+density and register spread rather than guessing — piano parts tend to
+span a wider register and thicker voicings than the guitar's more compact
+stabs. A wrong call here isn't fatal — it will surface at step 7's full
+listening pass, just harder to pinpoint amid the full mix than it would
+have been here.
 
 **Note on soundfonts:** FluidSynth does not ship with one — the package
 only provides the synthesis engine. Reuse the same GeneralUser GS file
@@ -165,16 +130,16 @@ curl -L -o ~/GeneralUser-GS.sf2 \
     https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/main/GeneralUser-GS.sf2
 ```
 
-## Step 5 — Automated section extraction
+## Step 4 — Automated section extraction
 
 Run `build_all_sections.py` (the Python script used for both existing
 styles) against the CSV, feeding it the section boundaries from step 2
-and the confirmed channel→instrument mapping from steps 3-4. It splits
+and the confirmed channel→instrument mapping from step 3. It splits
 the single CSV into one `.mid` file per section (`main_a.mid`,
 `fill_aa.mid`, `intro_a.mid`, `ending_a.mid`, ...) and scaffolds the
 matching `roles.json` humanization metadata for each.
 
-## Step 6 — Fix up pattern lengths (C++)
+## Step 5 — Fix up pattern lengths (C++)
 
 Run each extracted section through our own `style_library::MidiFile`
 read/write round-trip. Raw extraction can leave `length_ticks` slightly
@@ -182,7 +147,7 @@ off from a clean bar-aligned value — `PatternSequencer`'s looping logic
 needs an exact match, so this pass recomputes and corrects it
 programmatically rather than by hand.
 
-## Step 7 — Verify the style loads cleanly
+## Step 6 — Verify the style loads cleanly
 
 ```cpp
 style_library::StyleLoader::load_from_directory("path/to/NewStyle");
@@ -192,7 +157,7 @@ Catches structural problems before you ever try to play the style:
 malformed `style.json`, a `roles.json` referencing a pattern that doesn't
 exist, missing required fields, etc.
 
-## Step 8 — Full listening demo
+## Step 7 — Full listening demo
 
 ```bash
 style_player_cli --style path/to/NewStyle | fluidsynth -a alsa -m alsa_seq /path/to/soundfont.sf2 -
@@ -212,5 +177,5 @@ glitches, a transposition error, etc.
       by `scripts/isolate_channel.py`
 - [ ] The purchased `.sty` file
 - [ ] A GM soundfont for listening checks — FluidSynth does **not** bundle
-      one, download GeneralUser GS (see step 4) if not already on hand
-- [ ] `build_all_sections.py` and the engine build (for steps 5-8)
+      one, download GeneralUser GS (see step 3) if not already on hand
+- [ ] `build_all_sections.py` and the engine build (for steps 4-7)
