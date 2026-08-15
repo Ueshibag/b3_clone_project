@@ -25,6 +25,8 @@ midicsv fichier.sty sortie.csv
 binary MIDI stream into one CSV line per event: track, absolute tick time,
 event type, and its parameters. This CSV is the working surface for every
 step that follows — nothing else touches the original `.sty` file again.
+The same package also ships `csvmidi`, the reverse tool (CSV → MIDI),
+used in step 3 below to reconstruct a full playable `.mid` file.
 
 **Gotcha to watch for:** a small number of older/particular `.sty` files
 wrap the SMF data inside an outer RIFF container rather than being a bare
@@ -68,19 +70,31 @@ isolated channel's absolute timing stays exactly correct instead of
 compressing the silences between its notes. Meta messages (tempo, time
 signature) have no channel and are always kept.
 
+Isolate from the **whole style**, not a single section — per-section
+`.mid` files don't exist yet at this point (they're produced by step 4,
+which comes *after* this one). Reconstruct a full playable `.mid` from
+`sortie.csv` with `csvmidi` (the reverse tool from the same `midicsv`
+package, see step 1) and isolate from that instead. This has a side
+benefit too: you hear the channel's role across *every* section in one
+pass (Main, Fill, Ending...), which is a more robust check than any single
+section alone.
+
 ```bash
-# Isolate channel 0 from an already-extracted section
-python3 scripts/isolate_channel.py main_a.mid main_a_channel0.mid --channel 0
+# Reconstruct the full style as one playable .mid
+csvmidi sortie.csv full.mid
+
+# Isolate channel 0 across the whole style
+python3 scripts/isolate_channel.py full.mid full_channel0.mid --channel 0
 
 # Listen
-fluidsynth -a alsa -m alsa_seq ~/GeneralUser-GS.sf2 main_a_channel0.mid
+fluidsynth -a alsa -m alsa_seq ~/GeneralUser-GS.sf2 full_channel0.mid
 ```
 
 To systematically audition every channel in turn:
 
 ```bash
 for ch in 0 1 2 3 4 5 6 7; do
-    python3 scripts/isolate_channel.py main_a.mid /tmp/ch${ch}.mid --channel $ch
+    python3 scripts/isolate_channel.py full.mid /tmp/ch${ch}.mid --channel $ch
     echo "=== Channel $ch — Ctrl+C to move to the next one ==="
     fluidsynth -a alsa -m alsa_seq ~/GeneralUser-GS.sf2 /tmp/ch${ch}.mid
 done
