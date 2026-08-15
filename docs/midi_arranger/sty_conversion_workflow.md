@@ -101,13 +101,19 @@ comma-separated field:
 grep "_c," sortie.csv | awk -F', ' '{print $4}' | sort -n -u
 ```
 
+To systematically audition every channel in turn, use
+`scripts/audition_channels.sh` — it extracts the used channels itself
+(same `grep "_c,"` logic as above) and loops through them:
+
 ```bash
-for ch in $(grep "_c," sortie.csv | awk -F', ' '{print $4}' | sort -n -u); do
-    python3 scripts/isolate_channel.py full.mid /tmp/ch${ch}.mid --channel $ch
-    echo "=== Channel $ch — Ctrl+C to move to the next one ==="
-    fluidsynth -a alsa -m alsa_seq ~/GeneralUser-GS.sf2 /tmp/ch${ch}.mid
-done
+scripts/audition_channels.sh sortie.csv full.mid ~/GeneralUser-GS.sf2
 ```
+
+Press Ctrl+C during playback to skip to the next channel — the script
+traps `INT` around the loop so Ctrl+C only interrupts the current
+`fluidsynth` call, not the whole script (see the comment in the script
+for why that matters: without it, Ctrl+C sends SIGINT to the whole
+foreground process group, which can kill the loop itself).
 
 Channel numbering follows the project's convention: **0-indexed (0-15)**,
 matching the raw MIDI byte, not the 1-16 display convention some

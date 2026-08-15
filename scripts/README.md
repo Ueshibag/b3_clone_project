@@ -12,3 +12,6 @@ en particulier :
 - `isolate_channel.py` — extrait un seul canal MIDI (0-15) d'un fichier
   `.mid`, pour l'écoute de vérification lors de la conversion d'un
   fichier `.STY` (voir `docs/midi_arranger/sty_conversion_workflow.md`)
+- `audition_channels.sh` — détecte automatiquement les canaux MIDI
+  utilisés dans un fichier et les fait écouter un par un via FluidSynth
+  (s'appuie sur `isolate_channel.py`)
