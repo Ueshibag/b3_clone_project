@@ -90,10 +90,19 @@ python3 scripts/isolate_channel.py full.mid full_channel0.mid --channel 0
 fluidsynth -a alsa -m alsa_seq ~/GeneralUser-GS.sf2 full_channel0.mid
 ```
 
-To systematically audition every channel in turn:
+To systematically audition every channel in turn, first find out which
+channels are actually used — a style rarely uses all 16, and they aren't
+necessarily contiguous (drums often sit on channel 9, for instance).
+Channel-carrying event types in the CSV all end in `_c` (`Program_c`,
+`Note_on_c`, `Note_off_c`, `Control_c`, ...), with the channel as the 4th
+comma-separated field:
 
 ```bash
-for ch in 0 1 2 3 4 5 6 7; do
+grep "_c," sortie.csv | awk -F', ' '{print $4}' | sort -n -u
+```
+
+```bash
+for ch in $(grep "_c," sortie.csv | awk -F', ' '{print $4}' | sort -n -u); do
     python3 scripts/isolate_channel.py full.mid /tmp/ch${ch}.mid --channel $ch
     echo "=== Channel $ch — Ctrl+C to move to the next one ==="
     fluidsynth -a alsa -m alsa_seq ~/GeneralUser-GS.sf2 /tmp/ch${ch}.mid
