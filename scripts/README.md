@@ -15,3 +15,6 @@ en particulier :
 - `audition_channels.sh` — détecte automatiquement les canaux MIDI
   utilisés dans un fichier et les fait écouter un par un via FluidSynth
   (s'appuie sur `isolate_channel.py`)
+- `build_all_sections.py` — découpe un style Yamaha converti en `.mid` par
+  section + `roles.json`, à partir de `sections.txt` et d'une config
+  `instruments.json` (voir `docs/midi_arranger/sty_conversion_workflow.md`)

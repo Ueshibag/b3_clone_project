@@ -162,12 +162,64 @@ curl -L -o ~/GeneralUser-GS.sf2 \
 
 ## Step 4 — Automated section extraction
 
-Run `build_all_sections.py` (the Python script used for both existing
-styles) against the CSV, feeding it the section boundaries from step 2
-and the confirmed channel→instrument mapping from step 3. It splits
-the single CSV into one `.mid` file per section (`main_a.mid`,
+Run `scripts/build_all_sections.py` (repo root) against the CSV, the
+`sections.txt` from step 2, and a small `instruments.json` config
+capturing the channel→instrument mapping confirmed by ear in step 3. It
+splits the whole style into one `.mid` file per section (`main_a.mid`,
 `fill_aa.mid`, `intro_a.mid`, `ending_a.mid`, ...) and scaffolds the
-matching `roles.json` humanization metadata for each.
+matching `roles.json` humanization metadata for each — reading the
+section boundaries and ticks-per-quarter directly from `sections.txt` /
+the CSV header, nothing hand-copied.
+
+```bash
+python3 scripts/build_all_sections.py \
+    --csv sortie.csv --sections sections.txt \
+    --instruments instruments.json --out-dir path/to/NewStyle/patterns
+```
+
+`instruments.json` — one entry per instrument track, channel numbers and
+roles as confirmed in step 3:
+
+```json
+{
+  "drums": {
+    "channel": 9,
+    "mode": "absolute",
+    "humanize": {"timing_jitter_ms": [-6, 6], "velocity_jitter": [-10, 8]}
+  },
+  "bass": {
+    "channel": 1,
+    "mode": "chord_relative",
+    "reference_chord": "C7",
+    "default_role": "root",
+    "filter_stabs": false,
+    "humanize": {"timing_jitter_ms": [-8, 5], "velocity_jitter": [-6, 5]}
+  },
+  "guitar": {
+    "channel": 4,
+    "mode": "chord_relative",
+    "reference_chord": "Cmaj7",
+    "default_role": "root",
+    "filter_stabs": true,
+    "humanize": {"timing_jitter_ms": [-10, 10], "velocity_jitter": [-8, 8]}
+  }
+}
+```
+
+A few things worth knowing about this config:
+- **`reference_chord` is per instrument, not global** — different tracks
+  in the same Yamaha style are often referenced against different chord
+  qualities (e.g. `Cmaj7` for guitar/piano/strings, `C7` for bass, as seen
+  in `BarryDisco`). Always rooted on `C` (the project's convention — the
+  voicing engine transposes at runtime to whatever's actually detected);
+  only the quality suffix matters. Supported: `maj`, `maj7`, `7`, `min`/`m`,
+  `min7`/`m7`.
+- **`filter_stabs`** (default `false`) drops isolated single notes and
+  keeps only near-simultaneous groups of ≥2 — useful for comping
+  guitar/piano parts, not for basslines or sustained pads.
+- Add as many or as few instruments as the style actually has (3 for
+  `Chicago12bar`, 5 for `BarryDisco`) — nothing in the script assumes a
+  fixed instrument count.
 
 ## Step 5 — Fix up pattern lengths (C++)
 
@@ -208,4 +260,5 @@ glitches, a transposition error, etc.
 - [ ] The purchased `.sty` file
 - [ ] A GM soundfont for listening checks — FluidSynth does **not** bundle
       one, download GeneralUser GS (see step 3) if not already on hand
-- [ ] `build_all_sections.py` and the engine build (for steps 4-7)
+- [ ] `scripts/build_all_sections.py` (in this repo) and the engine build
+      (for steps 4-7)
