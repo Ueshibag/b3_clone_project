@@ -101,6 +101,38 @@ comma-separated field:
 grep "_c," sortie.csv | awk -F', ' '{print $4}' | sort -n -u
 ```
 
+**A posteriori cross-check, not a starting hypothesis.** Yamaha arranger
+keyboards (PSR/Tyros/Genos) reserve channels 8-15 (0-indexed) for the
+style/accompaniment data itself, following a documented convention:
+
+| Channel (0-indexed) | Yamaha part | Typical role |
+|---|---|---|
+| 8 | Rhythm1 | Drums/percussion |
+| 9 | Rhythm2 | Drums/percussion |
+| 10 | Bass | Bass |
+| 11 | Chord1 | Guitar (often) |
+| 12 | Chord2 | Piano/keyboard (often) |
+| 13 | Pad | Strings/sustained pad |
+| 14 | Phrase1 | Brass/melodic riff |
+| 15 | Phrase2 | Second melodic riff |
+
+Individual styles deviate from this — one real-world example converts a
+different Yamaha model's styles with 4 percussion channels instead of 2
+and the bass on a completely different channel. Treat a match as
+confidence-building, not confirmation, and a mismatch as a reason to
+re-listen rather than an error on your part — same spirit as the
+`Program_c` hypothesis this workflow removed (see `decisions.md`): useful
+*after* you've formed an opinion by ear, not before.
+
+**Channels 0-7 (0-indexed) carry no style information at all.** On a real
+Yamaha keyboard, these are reserved for the performer's own live playing
+(main voice, layered voices) — a style file's accompaniment data
+structurally never uses them, even though the underlying SMF container
+technically allows it. If the channel-detection command above turns up
+anything in that range, it's almost certainly leftover melody-track data
+from whatever the `.sty` was originally built from — safe to ignore
+rather than map to an instrument in `instruments.json`.
+
 To systematically audition every channel in turn, use
 `scripts/audition_channels.sh` — it extracts the used channels itself
 (same `grep "_c,"` logic as above) and loops through them:
@@ -271,6 +303,25 @@ playback path, section by section, which is what catches problems that
 only show up in musical context — a channel that sounded right in
 isolation but clashes harmonically, a section boundary that pops or
 glitches, a transposition error, etc.
+
+## What to keep after conversion
+
+**Keep `instruments.json`**, alongside the finished style's own folder
+(e.g. `rpi_upper/midi_arranger/styles/NewStyle/instruments.json`). It's
+the only record of what step 3's listening pass actually concluded —
+which channel is which role, which reference chord, whether
+`filter_stabs` was applied. Regenerating the style later (a script fix,
+a tweaked `humanize` value, a forgotten instrument) means re-running one
+command instead of re-doing the whole listening pass from scratch. The
+cost of keeping it is a small JSON file; the cost of losing it is step 3
+in full.
+
+**Be careful with `sortie.csv`, `sections.txt`, `full.mid`, and the
+original `.sty`.** Unlike `instruments.json` (your own configuration),
+these are direct reformulations of the Yamaha style you purchased — worth
+thinking about before committing them to a repository. This isn't a
+question this workflow can answer for you; treat it as working files to
+keep locally rather than check in by default.
 
 ## Prerequisites checklist before starting
 

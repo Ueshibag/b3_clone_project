@@ -14,9 +14,10 @@ each `"instrument_chN"` key to the real role you identified (`drums`,
 `bass`, `guitar`, `piano`, `strings`, ...) and adjust `reference_chord`/
 `filter_stabs`/`mode` per instrument as needed.
 
-Channel 9 defaults to `"mode": "absolute"` (no reference_chord/
-filter_stabs) since that's the GM convention for drums — override if
-step 3 says otherwise for this particular style. Every other channel
+Channels 8 and 9 default to `"mode": "absolute"` (no reference_chord/
+filter_stabs) — Yamaha's Rhythm1/Rhythm2 convention, both typically
+percussion (not just channel 9, the stricter GM-only convention) — override
+if step 3 says otherwise for this particular style. Every other channel
 defaults to `"mode": "chord_relative"`, `"reference_chord": "C7"`,
 `"filter_stabs": false` — a starting point, not a claim about what that
 channel actually is.
@@ -47,7 +48,9 @@ def detect_channels(csv_path: str) -> list[int]:
 
 
 def default_entry(channel: int) -> dict:
-    if channel == 9:  # GM drum convention -- override if step 3 says otherwise
+    if channel in (8, 9):  # Yamaha Rhythm1/Rhythm2 -- both typically percussion,
+                            # not just channel 9 (the stricter GM-only convention)
+                            # -- override if step 3 says otherwise for this style
         return {
             "channel": channel,
             "mode": "absolute",
