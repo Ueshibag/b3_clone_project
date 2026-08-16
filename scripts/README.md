@@ -18,3 +18,6 @@ en particulier :
 - `build_all_sections.py` — découpe un style Yamaha converti en `.mid` par
   section + `roles.json`, à partir de `sections.txt` et d'une config
   `instruments.json` (voir `docs/midi_arranger/sty_conversion_workflow.md`)
+- `scaffold_instruments.py` — génère un squelette `instruments.json` à
+  partir des canaux détectés dans le CSV, à renommer/ajuster plutôt qu'à
+  écrire de zéro

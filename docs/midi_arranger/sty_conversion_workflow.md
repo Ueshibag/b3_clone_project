@@ -178,7 +178,27 @@ python3 scripts/build_all_sections.py \
 ```
 
 `instruments.json` — one entry per instrument track, channel numbers and
-roles as confirmed in step 3:
+roles as confirmed in step 3. Writing this by hand is mostly boilerplate
+(JSON structure, channel numbers already known from step 3's detection
+command) around the one thing that genuinely requires your judgment — the
+role name for each channel. `scripts/scaffold_instruments.py` generates a
+starting skeleton to rename rather than write from scratch:
+
+```bash
+python3 scripts/scaffold_instruments.py --csv sortie.csv > instruments_draft.json
+```
+
+This detects the channels itself and fills in reasonable per-field
+defaults (channel 9 → `"mode": "absolute"`, matching the GM drum
+convention; everything else → `"mode": "chord_relative"`,
+`"reference_chord": "C7"`, `"filter_stabs": false`), under placeholder
+keys (`"instrument_ch9"`, `"instrument_ch1"`, ...). Rename each key to the
+real role from step 3's listening pass, and adjust `reference_chord` /
+`filter_stabs` per instrument as needed (e.g. `Cmaj7` + `filter_stabs:
+true` for a comping guitar/piano part) — the defaults are a starting
+point, not a claim about what any given channel actually is.
+
+Example, after renaming:
 
 ```json
 {
