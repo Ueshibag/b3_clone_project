@@ -13,10 +13,10 @@
     "ending": ["ending_a", "ending_b", "ending_c"]
   },
   "instruments": {
-    "drums":   { "channel": 9,  "program": null, "soundfont_preset": "disco_kit" },
-    "bass":    { "channel": 1,  "program": 17 },
-    "guitar":  { "channel": 12, "program": 27 },
-    "piano":   { "channel": 11, "program": 4 },
-    "strings": { "channel": 13, "program": 49 }
+    "drums":   { "channel": 9,  "program": null, "soundfont_preset": "disco_kit", "dashboard_group": "drums" },
+    "bass":    { "channel": 1,  "program": 17, "dashboard_group": "bass" },
+    "guitar":  { "channel": 12, "program": 27, "dashboard_group": "others" },
+    "piano":   { "channel": 11, "program": 4, "dashboard_group": "others" },
+    "strings": { "channel": 13, "program": 49, "dashboard_group": "others" }
   }
 }

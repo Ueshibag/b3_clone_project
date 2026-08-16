@@ -29,6 +29,35 @@ ROOT = Path(__file__).resolve().parent.parent
 STYLES_DIR = ROOT / "rpi_upper" / "midi_arranger" / "styles"
 OUTPUT_PATH = ROOT / "rpi_lower" / "midi_arranger" / "ui" / "src" / "dashboard_ui" / "styles_catalog.json"
 
+# Le dashboard n'affiche que 3 boutons de controle, quelle que soit la
+# richesse reelle de l'accompagnement (ex. BluesRock, 8 canaux) -- chaque
+# instrument de style.json doit declarer a quel groupe il appartient via
+# "dashboard_group" (voir docs/midi_arranger/spec_bibliotheque_styles.md).
+# Un groupe sans aucun instrument n'apparait pas dans le catalogue (ex. un
+# style tout percussif n'aurait pas de bouton BASS).
+GROUP_ORDER = ["drums", "bass", "others"]
+GROUP_LABELS = {"drums": "DRUMS", "bass": "BASS", "others": "OTHERS"}
+
+
+def build_instrument_groups(instruments_data: dict, style_id: str) -> list[dict]:
+    groups: dict[str, list[str]] = {g: [] for g in GROUP_ORDER}
+    for instrument_name, cfg in instruments_data.items():
+        group = cfg.get("dashboard_group")
+        if group not in GROUP_ORDER:
+            print(
+                f"AVERTISSEMENT: {style_id}/{instrument_name} n'a pas de "
+                f"\"dashboard_group\" valide (reçu: {group!r}) -- classé dans "
+                f"\"others\" par défaut. Ajouter ce champ dans style.json.",
+                file=sys.stderr,
+            )
+            group = "others"
+        groups[group].append(instrument_name)
+
+    return [
+        {"group": GROUP_LABELS[g], "instruments": groups[g]}
+        for g in GROUP_ORDER if groups[g]
+    ]
+
 
 def main() -> int:
     if not STYLES_DIR.is_dir():
@@ -54,11 +83,11 @@ def main() -> int:
             skipped.append(style_dir.name)
             continue
 
-        instruments = [name.upper() for name in data.get("instruments", {}).keys()]
+        instrument_groups = build_instrument_groups(data.get("instruments", {}), data.get("id", style_dir.name))
         families[family].append({
             "id": data["id"],
             "name": data["name"],
-            "instruments": instruments,
+            "instrument_groups": instrument_groups,
         })
 
     catalog = {"families": dict(families)}

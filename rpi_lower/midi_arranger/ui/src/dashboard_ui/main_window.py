@@ -56,11 +56,17 @@ DIGIT_SPACING = 3
 _CATALOG_PATH = Path(__file__).resolve().parent / "styles_catalog.json"
 
 
-def load_style_catalog() -> dict[str, list[tuple[str, str, list[str]]]]:
+def load_style_catalog() -> dict[str, list[tuple[str, str, list[tuple[str, list[str]]]]]]:
     """Charge styles_catalog.json s'il existe ; sinon retombe sur un
     catalogue vide avec un avertissement (jamais un plantage -- le dashboard
     doit rester utilisable même si le catalogue n'a pas encore été généré
-    ou déployé)."""
+    ou déployé).
+
+    Chaque style expose une liste de GROUPES (pas d'instruments bruts) --
+    (libellé affiché, [noms d'instruments réels du groupe]) -- pour que le
+    dashboard n'affiche jamais plus de 3 boutons (DRUMS/BASS/OTHERS) quelle
+    que soit la richesse réelle de l'accompagnement (voir
+    scripts/generate_styles_catalog.py et decisions.md)."""
     if not _CATALOG_PATH.exists():
         logger.warning(
             "Catalogue de styles introuvable (%s). Lancer "
@@ -74,9 +80,12 @@ def load_style_catalog() -> dict[str, list[tuple[str, str, list[str]]]]:
         logger.error("Catalogue de styles invalide (%s): %s -- catalogue vide.", _CATALOG_PATH, e)
         return {}
 
-    result: dict[str, list[tuple[str, str, list[str]]]] = {}
+    result: dict[str, list[tuple[str, str, list[tuple[str, list[str]]]]]] = {}
     for family, styles in data.get("families", {}).items():
-        result[family] = [(s["id"], s["name"], s["instruments"]) for s in styles]
+        result[family] = [
+            (s["id"], s["name"], [(g["group"], g["instruments"]) for g in s["instrument_groups"]])
+            for s in styles
+        ]
     return result
 
 TEMPO_MIN, TEMPO_MAX = 40, 240
@@ -129,12 +138,18 @@ def _make_dot_matrix(chars: int, glyph_mode: str = "chord") -> DotMatrixDisplay:
 
 class _InstrumentRow(QWidget):
     """Une ligne Arrangeur/Volume : case à cocher (nom en LabelButton
-    bascule) + affichage 7-segments de la valeur + boutons +/-."""
+    bascule) + affichage 7-segments de la valeur + boutons +/-.
 
-    def __init__(self, name: str, osc_client, initial_volume: int = 80,
-                 parent: Optional[QWidget] = None) -> None:
+    Représente un GROUPE (ex. "OTHERS" = guitare+piano+cordes), pas un seul
+    instrument -- toute action sur cette ligne envoie une commande OSC
+    distincte par instrument réel du groupe (voir _rebuild_instrument_rows
+    et decisions.md : le dashboard n'affiche jamais plus de 3 boutons)."""
+
+    def __init__(self, group_label: str, instruments: list[str], osc_client,
+                 initial_volume: int = 80, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
-        self.name = name
+        self.group_label = group_label
+        self._instruments = instruments  # noms reels (minuscules), pour l'OSC
         self._osc = osc_client
         self._enabled = True
         self._volume = initial_volume
@@ -143,7 +158,7 @@ class _InstrumentRow(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(sc(6))
 
-        self.toggle_btn = LabelButton(name, size=(150, CONTROL_HEIGHT), font_size=13)
+        self.toggle_btn = LabelButton(group_label, size=(150, CONTROL_HEIGHT), font_size=13)
         self.toggle_btn.set_active(True)
         self.toggle_btn.clicked.connect(self._on_toggle_clicked)
 
@@ -168,17 +183,20 @@ class _InstrumentRow(QWidget):
     def _on_toggle_clicked(self) -> None:
         self._enabled = not self._enabled
         self.toggle_btn.set_active(self._enabled)
-        self._osc.toggle_instrument(self.name.lower(), self._enabled)
+        for name in self._instruments:
+            self._osc.toggle_instrument(name.lower(), self._enabled)
 
     def _on_minus(self) -> None:
         self._volume = max(0, self._volume - 5)
         self._refresh()
-        self._osc.set_instrument_volume(self.name.lower(), self._volume / 100.0)
+        for name in self._instruments:
+            self._osc.set_instrument_volume(name.lower(), self._volume / 100.0)
 
     def _on_plus(self) -> None:
         self._volume = min(100, self._volume + 5)
         self._refresh()
-        self._osc.set_instrument_volume(self.name.lower(), self._volume / 100.0)
+        for name in self._instruments:
+            self._osc.set_instrument_volume(name.lower(), self._volume / 100.0)
 
 
 class ArrangerWindow(QWidget):
@@ -441,8 +459,9 @@ class ArrangerWindow(QWidget):
         master_row.addWidget(self.master_volume, 1)
         outer.addLayout(master_row)
 
-        # Hauteur fixe, calculee pour le nombre maximum d'instruments present
-        # dans N'IMPORTE QUEL style du catalogue (pas seulement celui affiche
+        # Hauteur fixe, calculee pour le nombre maximum de GROUPES (jamais
+        # plus de 3 : DRUMS/BASS/OTHERS, voir _InstrumentRow) present dans
+        # N'IMPORTE QUEL style du catalogue (pas seulement celui affiche
         # actuellement) -- sinon changer de style (donc de nombre de lignes)
         # fait varier la hauteur naturelle de ce panneau, et par ricochet
         # celle des deux autres (tous partagent la meme mise en page globale).
@@ -450,13 +469,13 @@ class ArrangerWindow(QWidget):
         # partir des marges/espacements (fragile, difficile a tenir a jour) :
         # on laisse Qt lui-meme dire quelle hauteur le cas le plus charge
         # exige, une fois, puis on verrouille dessus.
-        max_instruments = max(
-            (len(instruments) for styles in self._catalog.values()
-             for (_id, _name, instruments) in styles),
+        max_groups = max(
+            (len(groups) for styles in self._catalog.values()
+             for (_id, _name, groups) in styles),
             default=3,
         )
-        probe_rows = [_InstrumentRow(f"_probe{i}", self.osc, initial_volume=0)
-                      for i in range(max_instruments)]
+        probe_rows = [_InstrumentRow(f"_probe{i}", [], self.osc, initial_volume=0)
+                      for i in range(max_groups)]
         for row in probe_rows:
             self._arranger_layout.addWidget(row)
         self._arranger_panel_max_height = frame.sizeHint().height()
@@ -468,13 +487,13 @@ class ArrangerWindow(QWidget):
         self._arranger_frame = frame
         return frame
 
-    def _rebuild_instrument_rows(self, instrument_names: list[str]) -> None:
+    def _rebuild_instrument_rows(self, groups: list[tuple[str, list[str]]]) -> None:
         for row in self._instrument_rows:
             row.setParent(None)
         self._instrument_rows.clear()
 
-        for name in instrument_names:
-            row = _InstrumentRow(name, self.osc, initial_volume=80)
+        for group_label, instruments in groups:
+            row = _InstrumentRow(group_label, instruments, self.osc, initial_volume=80)
             self._arranger_layout.addWidget(row)
             self._instrument_rows.append(row)
 
@@ -493,8 +512,8 @@ class ArrangerWindow(QWidget):
         if not styles or index >= len(styles):
             self._rebuild_instrument_rows([])
             return
-        style_id, _label, instruments = styles[index]
-        self._rebuild_instrument_rows(instruments)
+        style_id, _label, groups = styles[index]
+        self._rebuild_instrument_rows(groups)
         self.osc.select_style(style_id)
 
     def _on_mode_changed(self, index: int) -> None:
