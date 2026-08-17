@@ -160,10 +160,7 @@ def parse_csv(csv_path: str) -> tuple[int, dict[int, list[tuple[int, str, int, i
     if ticks_per_quarter is None:
         raise ValueError(f"No Header line found in {csv_path} -- can't determine ticks-per-quarter")
 
-    # +1 : la derniere section utilise total_ticks comme borne de fin
-    # (exclusive, voir pair_notes). Si un evenement (typiquement un
-    # note_off) tombe pile sur max_tick, il serait sinon exclu par erreur.
-    return ticks_per_quarter, all_events, max_tick + 1
+    return ticks_per_quarter, all_events, max_tick
 
 
 def pair_notes(events: list[tuple[int, str, int, int]], start: int, end: int
@@ -271,14 +268,23 @@ def main() -> None:
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    for pattern_id, start, end in sections:
-        length_ticks = end - start
+    for idx, (pattern_id, start, end) in enumerate(sections):
+        length_ticks = end - start  # longueur DECLAREE -- jamais gonflee, c'est elle qui compte pour l'alignement
         notes_by_instrument: dict[str, list] = {}
         tracks_for_midi: dict[str, tuple[list, int]] = {}
 
+        # Le decoupage des notes (pair_notes) est exclusif sur `end` -- correct
+        # pour les bornes internes (evite qu'une note pile sur une limite ne
+        # se retrouve dupliquee dans les deux sections adjacentes), mais la
+        # toute derniere section n'a pas de section suivante pour "absorber"
+        # une note qui tomberait pile sur max_tick : on gonfle SEULEMENT la
+        # borne de decoupage (+1), jamais la longueur declaree ci-dessus.
+        is_last_section = idx == len(sections) - 1
+        slice_end = end + 1 if is_last_section else end
+
         for name, cfg in instruments_config.items():
             channel = cfg["channel"]
-            notes = pair_notes(all_events[channel], start, end)
+            notes = pair_notes(all_events[channel], start, slice_end)
             if cfg.get("filter_stabs", False):
                 notes = filter_stabs(notes)
             notes_by_instrument[name] = notes
