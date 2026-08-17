@@ -14,12 +14,17 @@ underlying note). "Pitch class" = note % 12, keeping only "which of the
 matters for reference_chord: a chord's identity depends on which note
 NAMES are present, not which octave they happen to sound in.
 
+Works directly on the whole style (`full.mid`, all channels) via
+--channel -- no need to pre-isolate a channel with isolate_channel.py
+first for this particular tool.
+
 Usage:
-    python3 scripts/pitch_class_histogram.py --midi full_channel9.mid
+    python3 scripts/pitch_class_histogram.py --midi full.mid --channel 10
 """
 from __future__ import annotations
 
 import argparse
+import sys
 from collections import Counter
 
 import mido
@@ -37,13 +42,16 @@ CHORD_QUALITY_INTERVALS: dict[str, set[int]] = {
 }
 
 
-def pitch_class_histogram(midi_path: str) -> Counter:
+def pitch_class_histogram(midi_path: str, channel: int | None = None) -> Counter:
     mid = mido.MidiFile(midi_path)
     counts: Counter = Counter()
     for track in mid.tracks:
         for msg in track:
-            if msg.type == "note_on" and msg.velocity > 0:
-                counts[msg.note % 12] += 1
+            if msg.type != "note_on" or msg.velocity == 0:
+                continue
+            if channel is not None and msg.channel != channel:
+                continue
+            counts[msg.note % 12] += 1
     return counts
 
 
@@ -66,10 +74,23 @@ def suggest_qualities(present: set[int]) -> list[tuple[str, int, int, int]]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--midi", required=True, help="Fichier .mid d'un canal deja isole (voir isolate_channel.py)")
+    parser.add_argument("--midi", required=True,
+                         help="Fichier .mid -- le style entier (full.mid) ou deja isole, selon --channel")
+    parser.add_argument("--channel", type=int, default=None, choices=range(16),
+                         help="Ne compter que ce canal (0-15). Sans cette option, TOUS les canaux du "
+                              "fichier sont melanges -- utile seulement sur un fichier deja isole a un "
+                              "seul canal (voir isolate_channel.py) ou pour un usage volontairement global.")
     args = parser.parse_args()
 
-    counts = pitch_class_histogram(args.midi)
+    if args.channel is None:
+        print(
+            "AVERTISSEMENT: aucun --channel precise -- tous les canaux du fichier "
+            "sont melanges dans un seul histogramme, ce qui n'a de sens que si le "
+            "fichier ne contient deja qu'un seul canal.",
+            file=sys.stderr,
+        )
+
+    counts = pitch_class_histogram(args.midi, args.channel)
     if not counts:
         print("Aucune note trouvee dans ce fichier.")
         raise SystemExit(1)
