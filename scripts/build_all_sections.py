@@ -238,13 +238,16 @@ def build_roles_json(instruments_config: dict, notes_by_instrument: dict[str, li
                 str(n[2]): role_for_note(n[2], roles) for n in notes_by_instrument[name]
             }
         tracks[name] = entry
-    # length_ticks vient de sections.txt (end - start), PAS du contenu MIDI
-    # -- un pattern a presque toujours un silence de fin (derniere note qui
-    # se termine avant la fin theorique de la mesure), donc le deduire du
-    # fichier .mid lui-meme serait faux la plupart du temps. C'est cette
-    # valeur, et uniquement elle, qui fait foi pour verifier l'alignement
-    # sur des mesures entieres (voir scripts/check_pattern_alignment.py).
-    return {"length_ticks": length_ticks, "tracks": tracks}
+    # reference_chord vit au niveau du PATTERN entier (pas par piste), et le
+    # moteur (voir style_loader.cpp / pattern_sequencer.cpp) n'en lit que la
+    # RACINE via voicing_engine::pitch_class_from_note_name -- jamais une
+    # qualite complete ("C7", "Cmaj7"). La qualite est deja entierement
+    # encodee dans note_roles de chaque piste (racine/tierce/quinte/
+    # septieme), calculee a l'extraction ci-dessus. Vu que le projet fixe
+    # systematiquement la racine sur Do (voir sty_conversion_workflow.md),
+    # cette valeur est toujours simplement "C" -- ecrite meme si aucune
+    # piste n'est chord_relative, inoffensif dans ce cas.
+    return {"length_ticks": length_ticks, "reference_chord": "C", "tracks": tracks}
 
 
 def main() -> None:
