@@ -27,7 +27,7 @@ int main(int argc, char** argv) {
     }
 
     try {
-        auto style = style_library::StyleLoader::load_from_directory(argv[1]);
+        auto style = arranger::style_library::StyleLoader::load_from_directory(argv[1]);
         std::cout << "OK: " << style.name << " (" << style.id << ")\n";
         std::cout << "  " << style.instruments.size() << " instrument(s)\n";
         for (const auto& [name, cfg] : style.instruments) {
