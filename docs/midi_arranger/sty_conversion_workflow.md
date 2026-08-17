@@ -219,12 +219,31 @@ one is permanent, read by `StyleLoader` and the dashboard catalog).
 
 ## Step 7 — Verify the style loads cleanly
 
-```cpp
-style_library::StyleLoader::load_from_directory("path/to/NewStyle");
+`StyleLoader::load_from_directory` is a C++ call, not a shell command —
+use `scripts/validate_style.cpp`, a small standalone tool (compiles
+directly against `style_library`, no need to touch the main CMake build):
+
+```bash
+g++ -std=c++20 \
+    -I rpi_upper/midi_arranger/engine/libs/style_library/include \
+    scripts/validate_style.cpp \
+    rpi_upper/midi_arranger/engine/libs/style_library/src/*.cpp \
+    -o validate_style
+
+./validate_style rpi_upper/midi_arranger/styles/NewStyle
 ```
 
 Catches malformed `style.json`, a `roles.json` referencing a nonexistent
-pattern, missing fields — before you ever try to play it.
+pattern, missing fields — before you ever try to play it. On success,
+prints the style's name/id and each instrument with its channel:
+
+```
+OK: Barry Disco (BarryDisco)
+  5 instrument(s)
+    - drums (canal 9)
+    - bass (canal 0)
+    ...
+```
 
 ## Step 8 — Full listening demo
 
