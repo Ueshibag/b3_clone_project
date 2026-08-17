@@ -147,7 +147,13 @@ writes one `.mid` + `roles.json` per section.
 - `reference_chord` is **per instrument** (always rooted on `C`; only the
   quality suffix matters — `maj`/`maj7`/`7`/`min`/`min7`) — different
   tracks in the same style often reference different qualities (`Cmaj7`
-  for guitar/piano/strings, `C7` for bass, as in `BarryDisco`).
+  for guitar/piano/strings, `C7` for bass, as in `BarryDisco`). Don't
+  guess by ear — `scripts/pitch_class_histogram.py` computes a pitch-class
+  histogram directly from `full.mid` (`--channel N`, no need to
+  pre-isolate) and suggests the best-matching quality:
+  ```bash
+  python3 scripts/pitch_class_histogram.py --midi full.mid --channel 10
+  ```
 - `filter_stabs` (default `false`) keeps only near-simultaneous note
   groups (≥2) — for comping parts, not basslines/pads.
 - Any number of instruments — nothing assumes a fixed count.
