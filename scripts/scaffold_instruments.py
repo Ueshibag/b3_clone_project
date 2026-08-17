@@ -22,6 +22,13 @@ defaults to `"mode": "chord_relative"`, `"reference_chord": "C7"`,
 `"filter_stabs": false` — a starting point, not a claim about what that
 channel actually is.
 
+Channels 0-7 (0-indexed) are excluded by default — on a real Yamaha
+keyboard these are reserved for the performer's own live playing, never
+style data (see step 3 of the workflow doc). If any show up in the CSV,
+they're almost certainly melody-track leftovers from whatever the `.sty`
+was originally built from. Pass `--include-melody-channels` to see them
+anyway (e.g. to double-check nothing relevant got excluded).
+
 Usage:
     python3 scripts/scaffold_instruments.py --csv sortie.csv > instruments_draft.json
 """
@@ -69,11 +76,35 @@ def default_entry(channel: int) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--csv", required=True, help="sortie.csv (step 1 output)")
+    parser.add_argument(
+        "--include-melody-channels", action="store_true",
+        help="Also include channels 0-7 (normally excluded -- see module docstring)",
+    )
     args = parser.parse_args()
 
-    channels = detect_channels(args.csv)
-    if not channels:
+    all_channels = detect_channels(args.csv)
+    if not all_channels:
         print(f"No channel-carrying events found in {args.csv}", file=sys.stderr)
+        raise SystemExit(1)
+
+    melody_channels = [ch for ch in all_channels if ch < 8]
+    style_channels = [ch for ch in all_channels if ch >= 8]
+
+    if melody_channels and not args.include_melody_channels:
+        print(
+            f"# Excluded channel(s) {melody_channels}: 0-7 is never style data on "
+            f"a real Yamaha keyboard, almost certainly melody-track leftovers. "
+            f"Pass --include-melody-channels to see them anyway.",
+            file=sys.stderr,
+        )
+    channels = all_channels if args.include_melody_channels else style_channels
+
+    if not channels:
+        print(
+            f"No style channel (8-15) found -- only {melody_channels}, all excluded. "
+            f"Pass --include-melody-channels if this .sty genuinely uses channels 0-7.",
+            file=sys.stderr,
+        )
         raise SystemExit(1)
 
     skeleton = {f"instrument_ch{ch}": default_entry(ch) for ch in channels}
