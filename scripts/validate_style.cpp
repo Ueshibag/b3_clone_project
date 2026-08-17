@@ -5,16 +5,19 @@
 // pour l'ecoute complete, step 8).
 //
 // Compilation (autonome, sans toucher au CMake principal -- meme approche
-// que celle utilisee plus tot dans le projet pour tester le hot-swap) :
+// que celle utilisee plus tot dans le projet pour tester le hot-swap).
+// Sortie dans /tmp, PAS a la racine du depot -- un executable compile est
+// un artefact, pas du code source, et /tmp evite tout risque de commit
+// accidentel (pas besoin de s'en souvenir dans .gitignore) :
 //
 //   g++ -std=c++20 \
 //       -I rpi_upper/midi_arranger/engine/libs/style_library/include \
 //       validate_style.cpp \
 //       rpi_upper/midi_arranger/engine/libs/style_library/src/*.cpp \
-//       -o validate_style
+//       -o /tmp/validate_style
 //
 // Usage :
-//   ./validate_style rpi_upper/midi_arranger/styles/BarryDisco
+//   /tmp/validate_style rpi_upper/midi_arranger/styles/BarryDisco
 //
 #include "style_library/style_loader.hpp"
 

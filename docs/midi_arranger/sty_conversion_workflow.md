@@ -221,16 +221,19 @@ one is permanent, read by `StyleLoader` and the dashboard catalog).
 
 `StyleLoader::load_from_directory` is a C++ call, not a shell command —
 use `scripts/validate_style.cpp`, a small standalone tool (compiles
-directly against `style_library`, no need to touch the main CMake build):
+directly against `style_library`, no need to touch the main CMake build).
+Output goes to `/tmp`, not the repo root — a compiled binary is a build
+artifact, not source, and this avoids any risk of accidentally
+committing it:
 
 ```bash
 g++ -std=c++20 \
     -I rpi_upper/midi_arranger/engine/libs/style_library/include \
     scripts/validate_style.cpp \
     rpi_upper/midi_arranger/engine/libs/style_library/src/*.cpp \
-    -o validate_style
+    -o /tmp/validate_style
 
-./validate_style rpi_upper/midi_arranger/styles/NewStyle
+/tmp/validate_style rpi_upper/midi_arranger/styles/NewStyle
 ```
 
 Catches malformed `style.json`, a `roles.json` referencing a nonexistent
