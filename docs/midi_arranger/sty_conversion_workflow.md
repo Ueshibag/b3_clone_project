@@ -14,7 +14,7 @@ and the text markers Yamaha embeds in each track.
 2. [Locate the sections](#step-2--locate-the-sections)
 3. [Verify by ear, per channel](#step-3--verify-by-ear-one-isolated-channel-at-a-time)
 4. [Automated section extraction](#step-4--automated-section-extraction)
-5. [Fix up pattern lengths](#step-5--fix-up-pattern-lengths-c)
+5. [Verify pattern lengths](#step-5--verify-pattern-lengths-are-bar-aligned)
 6. [Write style.json](#step-6--write-stylejson)
 7. [Verify the style loads](#step-7--verify-the-style-loads-cleanly)
 8. [Full listening demo](#step-8--full-listening-demo)
@@ -158,11 +158,24 @@ writes one `.mid` + `roles.json` per section.
   groups (≥2) — for comping parts, not basslines/pads.
 - Any number of instruments — nothing assumes a fixed count.
 
-## Step 5 — Fix up pattern lengths (C++)
+## Step 5 — Verify pattern lengths are bar-aligned
 
-Round-trip each section through `style_library::MidiFile` read/write.
-Raw extraction can leave `length_ticks` slightly off a clean bar-aligned
-value; `PatternSequencer`'s looping needs an exact match.
+`PatternSequencer`'s looping logic needs each pattern's total length to
+be an *exact* multiple of one bar — not approximately. For a well-formed
+Yamaha style (section markers falling exactly on bar lines), the lengths
+`build_all_sections.py` computes from `sections.txt` are usually already
+correct, but verify rather than assume:
+
+```bash
+python3 scripts/check_pattern_alignment.py \
+    --patterns-dir path/to/NewStyle/patterns --time-signature 4/4
+```
+
+Reports each pattern's length and flags any that aren't a clean multiple
+of a bar, with the exact remainder. If everything's aligned (the common
+case), this step is a no-op — nothing to fix. If something's flagged,
+that's a real discrepancy to track down (e.g. a marker slightly
+off-position in the original `.sty`) before moving on.
 
 ## Step 6 — Write style.json
 
