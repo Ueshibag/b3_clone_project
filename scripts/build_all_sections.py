@@ -19,7 +19,7 @@ Usage:
 instruments.json format (one entry per instrument track):
     {
       "drums": {
-        "channel": 9,
+        "channel": [9, 8],
         "mode": "absolute",
         "humanize": {"timing_jitter_ms": [-6, 6], "velocity_jitter": [-10, 8]}
       },
@@ -32,6 +32,15 @@ instruments.json format (one entry per instrument track):
         "humanize": {"timing_jitter_ms": [-8, 5], "velocity_jitter": [-6, 5]}
       }
     }
+
+"channel" accepts a single int or a list of ints -- a list merges several
+source channels into ONE output instrument, all written to the FIRST
+channel in the list (e.g. Yamaha's Rhythm1+Rhythm2 both need to end up on
+MIDI channel 9 so FluidSynth's GM percussion mapping applies to both --
+two separate instruments on different channels couldn't both get that
+treatment, see docs/midi_arranger/decisions.md). Each source channel is
+paired independently before merging, so a note_on on one channel is never
+incorrectly closed by a note_off from another.
 
 "reference_chord" is always rooted on C (the project's convention -- the
 voicing engine transposes at runtime to whatever chord is actually
@@ -286,12 +295,29 @@ def main() -> None:
         slice_end = end + 1 if is_last_section else end
 
         for name, cfg in instruments_config.items():
-            channel = cfg["channel"]
-            notes = pair_notes(all_events[channel], start, slice_end)
+            # "channel" peut etre un seul entier ou une liste -- plusieurs
+            # canaux sources fusionnes en UN SEUL instrument de sortie (ex.
+            # Rhythm1+Rhythm2 Yamaha, tous deux du canal de percussion GM 9,
+            # qui doivent finir sur le MEME canal de sortie pour beneficier
+            # du traitement percussion special de FluidSynth -- deux
+            # instruments distincts sur des canaux differents ne le
+            # pourraient pas, voir docs/midi_arranger/decisions.md).
+            # Chaque canal est apparie SEPAREMENT (pair_notes) avant fusion,
+            # jamais les evenements bruts directement -- sinon une note_on
+            # sur un canal pourrait par erreur se faire clore par un
+            # note_off d'un autre canal portant le meme numero de note.
+            source_channels = cfg["channel"] if isinstance(cfg["channel"], list) else [cfg["channel"]]
+            output_channel = source_channels[0]  # canal ecrit dans le .mid -- convention : le premier de la liste
+
+            notes = []
+            for ch in source_channels:
+                notes.extend(pair_notes(all_events[ch], start, slice_end))
+            notes.sort()
+
             if cfg.get("filter_stabs", False):
                 notes = filter_stabs(notes)
             notes_by_instrument[name] = notes
-            tracks_for_midi[name] = (notes, channel)
+            tracks_for_midi[name] = (notes, output_channel)
 
         make_midi(tracks_for_midi, str(out_dir / f"{pattern_id}.mid"), ticks_per_quarter)
 
