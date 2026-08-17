@@ -44,7 +44,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -80,9 +79,17 @@ def role_for_note(note: int, roles: dict[int, str]) -> str:
     return roles.get(note % 12, "chord_tone_nearest")
 
 
-def marker_to_pattern_id(marker_text: str) -> str:
+def marker_to_pattern_id(marker_text: str) -> str | None:
     """Yamaha marker text -> our pattern id convention, e.g. "Main A" ->
-    "main_a", "Fill In AA" -> "fill_aa", "Intro B" -> "intro_b"."""
+    "main_a", "Fill In AA" -> "fill_aa", "Intro B" -> "intro_b".
+
+    Returns None for markers that don't match any known section-type
+    prefix -- Yamaha style files carry internal format markers alongside
+    genuine section markers (e.g. "SFF1", "SInt", both format/header
+    identifiers, not playable sections), all using the same Marker_t
+    event type. Silently accepting anything unrecognized here would
+    create bogus empty/near-empty "patterns" for these non-musical
+    markers -- reject explicitly instead, and let the caller warn."""
     text = marker_text.strip().strip('"')
     lower = text.lower()
     for prefix, out_prefix in (("intro ", "intro_"), ("ending ", "ending_"), ("main ", "main_")):
@@ -94,22 +101,28 @@ def marker_to_pattern_id(marker_text: str) -> str:
         return "fill_" + lower[len("fill "):].replace(" ", "")
     if lower.startswith("break"):
         return "break"
-    return re.sub(r"\s+", "_", lower)
+    return None
 
 
 def parse_sections(sections_path: str, total_ticks: int) -> list[tuple[str, int, int]]:
     """Reads step 2's sections.txt (raw `grep "Marker_t" sortie.csv` output)
     and derives [start, end) tick ranges: each section runs from its own
     marker's tick to the next marker's tick (or to total_ticks for the
-    last one)."""
+    last one). Markers that don't match a known section-type prefix
+    (see marker_to_pattern_id) are skipped with a warning -- these are
+    Yamaha format/header markers, not playable sections."""
     markers: list[tuple[int, str]] = []
     with open(sections_path) as f:
         for line in f:
             parts = [p.strip() for p in line.split(",", 3)]
             if len(parts) < 4 or parts[2] != "Marker_t":
                 continue
+            pattern_id = marker_to_pattern_id(parts[3])
+            if pattern_id is None:
+                print(f"Skipping non-section marker: {parts[3]} (not a recognized section type)", file=sys.stderr)
+                continue
             tick = int(parts[1])
-            markers.append((tick, marker_to_pattern_id(parts[3])))
+            markers.append((tick, pattern_id))
 
     markers.sort(key=lambda m: m[0])
     sections = []
@@ -215,7 +228,7 @@ def make_midi(tracks: dict[str, tuple[list[tuple[int, int, int, int]], int]],
     mid.save(out_path)
 
 
-def build_roles_json(instruments_config: dict, notes_by_instrument: dict[str, list]) -> dict:
+def build_roles_json(instruments_config: dict, notes_by_instrument: dict[str, list], length_ticks: int) -> dict:
     tracks = {}
     for name, cfg in instruments_config.items():
         entry: dict = {"mode": cfg["mode"]}
@@ -228,7 +241,13 @@ def build_roles_json(instruments_config: dict, notes_by_instrument: dict[str, li
                 str(n[2]): role_for_note(n[2], roles) for n in notes_by_instrument[name]
             }
         tracks[name] = entry
-    return {"tracks": tracks}
+    # length_ticks vient de sections.txt (end - start), PAS du contenu MIDI
+    # -- un pattern a presque toujours un silence de fin (derniere note qui
+    # se termine avant la fin theorique de la mesure), donc le deduire du
+    # fichier .mid lui-meme serait faux la plupart du temps. C'est cette
+    # valeur, et uniquement elle, qui fait foi pour verifier l'alignement
+    # sur des mesures entieres (voir scripts/check_pattern_alignment.py).
+    return {"length_ticks": length_ticks, "tracks": tracks}
 
 
 def main() -> None:
@@ -268,7 +287,7 @@ def main() -> None:
         make_midi(tracks_for_midi, str(out_dir / f"{pattern_id}.mid"), ticks_per_quarter)
 
         try:
-            roles = build_roles_json(instruments_config, notes_by_instrument)
+            roles = build_roles_json(instruments_config, notes_by_instrument, length_ticks)
         except ValueError as e:
             print(f"Error: {e}", file=sys.stderr)
             raise SystemExit(1) from None
