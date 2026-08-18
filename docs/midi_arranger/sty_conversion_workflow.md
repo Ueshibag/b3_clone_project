@@ -250,14 +250,44 @@ OK: Barry Disco (BarryDisco)
 
 ## Step 8 — Full listening demo
 
+`style_player_cli` writes a `.mid` file — it doesn't stream to stdout — and
+needs an explicit chord progression (tracks in `chord_relative` mode have
+nothing to transpose against otherwise):
+
 ```bash
-style_player_cli --style path/to/NewStyle | fluidsynth -a alsa -m alsa_seq /path/to/soundfont.sf2 -
+style_player_cli --style path/to/NewStyle \
+    --chords "C7:4,F7:4,G7:4,C7:4" --tempo 130 --out /tmp/demo.mid
 ```
 
-(check `--help` for exact piping syntax.) Renders the whole style
-section by section — catches what only shows up in musical context: a
-channel that sounded fine isolated but clashes harmonically, a section
-boundary glitch, a transposition error.
+(`--chords` format: `"<chord>:<bars>,..."`, cycling through as many times
+as needed to cover the style's sections — check `--help` for the exact
+current syntax, this tool's interface has diverged from its own `--help`
+text before.)
+
+**`style_player_cli` doesn't write Program Change messages into the
+`.mid` it produces** — every channel plays on FluidSynth's default
+(Acoustic Grand Piano), which is why a bassline can go completely
+inaudible (too weak in the low register) while guitar/piano/strings
+still sound plausible in mid register and mask the problem. Work around
+it with `scripts/generate_fluidsynth_programs.py`, which reads the right
+channel/program pairs directly from `style.json`:
+
+```bash
+python3 scripts/generate_fluidsynth_programs.py \
+    --style path/to/NewStyle --out /tmp/fluidsynth_programs.txt
+
+fluidsynth -a alsa -m alsa_seq -f /tmp/fluidsynth_programs.txt \
+    ~/GeneralUser-GS.sf2 /tmp/demo.mid
+```
+
+If something still sounds off, `scripts/inspect_demo_channels.py --midi
+/tmp/demo.mid` shows note counts and received Program Change per channel
+— useful for telling a generation problem (channel missing notes
+entirely) apart from a playback one (notes present, wrong/absent sound).
+
+This step is what catches problems that only show up in musical
+context — a channel that sounded fine isolated but clashes harmonically,
+a section boundary glitch, a transposition error.
 
 ## What to keep after conversion
 
