@@ -12,9 +12,25 @@ Usage:
 from __future__ import annotations
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 import mido
+
+
+def group_onsets(ticks: list[int], tolerance: int = 20) -> list[int]:
+    """Regroupe les notes quasi simultanees (meme tolerance que filter_stabs
+    dans build_all_sections.py) en un seul instant d'attaque -- une batterie
+    a tres normalement plusieurs coups simultanes (grosse caisse+charley),
+    ce qui pollue completement le calcul d'ecarts si on ne les fusionne pas
+    d'abord (le mode tomberait sur 0, rendant toute detection absurde)."""
+    if not ticks:
+        return []
+    ticks = sorted(ticks)
+    onsets = [ticks[0]]
+    for t in ticks[1:]:
+        if t - onsets[-1] > tolerance:
+            onsets.append(t)
+    return onsets
 
 
 def main() -> None:
@@ -38,19 +54,19 @@ def main() -> None:
     print(f"Fichier: {args.midi}  (ticks/noire = {ticks_per_quarter})\n")
 
     for ch in sorted(events_by_channel):
-        ticks = sorted(events_by_channel[ch])
-        gaps = [(ticks[i], ticks[i + 1] - ticks[i]) for i in range(len(ticks) - 1)]
+        onsets = group_onsets(events_by_channel[ch])
+        gaps = [(onsets[i], onsets[i + 1] - onsets[i]) for i in range(len(onsets) - 1)]
         if not gaps:
             continue
 
-        # Le MODE (valeur la plus frequente, arrondie a la ronde de tick pres)
-        # sert de reference -- plus robuste que la moyenne, qu'un seul ecart
-        # isole suffit a deplacer de facon significative.
-        from collections import Counter
-        rounded = [round(g / 10) * 10 for _, g in gaps]  # tolerance de 10 ticks pour regrouper les quasi-identiques
+        rounded = [round(g / 10) * 10 for _, g in gaps]
         mode_value = Counter(rounded).most_common(1)[0][0]
+        if mode_value == 0:
+            print(f"Canal {ch}: mode toujours a 0 apres regroupement -- donnees trop denses/irregulieres "
+                  f"pour cette methode, resultats a ignorer.\n")
+            continue
 
-        print(f"Canal {ch}: {len(ticks)} notes, ecart le plus frequent {mode_value} ticks "
+        print(f"Canal {ch}: {len(onsets)} instant(s) d'attaque, ecart le plus frequent {mode_value} ticks "
               f"({mode_value / ticks_per_quarter:.2f} temps)")
         anomalies = [(t, g) for t, g in gaps if abs(g - mode_value) > mode_value * 0.2 and abs(g - mode_value) > 20]
         for t, g in anomalies[:10]:
