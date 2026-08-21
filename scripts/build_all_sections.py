@@ -211,7 +211,7 @@ def filter_stabs(notes: list[tuple[int, int, int, int]], tolerance: int = 50
 
 
 def make_midi(tracks: dict[str, tuple[list[tuple[int, int, int, int]], int]],
-              out_path: str, ticks_per_quarter: int) -> None:
+              out_path: str, ticks_per_quarter: int, length_ticks: int) -> None:
     mid = mido.MidiFile(ticks_per_beat=ticks_per_quarter)
 
     def make_track(notes: list[tuple[int, int, int, int]], channel: int) -> mido.MidiTrack:
@@ -227,6 +227,18 @@ def make_midi(tracks: dict[str, tuple[list[tuple[int, int, int, int]], int]],
             last = tick
             track.append(mido.Message("note_on" if kind == "on" else "note_off",
                                        channel=channel, note=note, velocity=vel, time=delta))
+        # Positionne EXPLICITEMENT le End of Track a la longueur reelle de la
+        # section (length_ticks, calculee dans main() depuis sections.txt),
+        # pas a la derniere note jouee -- sinon un silence de fin (tres
+        # courant musicalement) laisserait mido placer le marqueur trop tot.
+        # C'est CE marqueur, et lui seul, que le moteur C++ lit pour
+        # pattern.length_ticks (voir MidiFile::read -- roles.json n'entre
+        # jamais en jeu pour cette valeur cote moteur). Un decalage ici s'est
+        # deja traduit par une perte de temps systematique et reproductible
+        # a chaque transition de section dans style_player_cli.
+        remaining = max(0, length_ticks - last)
+        if remaining > 0:
+            track.append(mido.MetaMessage("end_of_track", time=remaining))
         return track
 
     for notes, channel in tracks.values():
@@ -319,7 +331,7 @@ def main() -> None:
             notes_by_instrument[name] = notes
             tracks_for_midi[name] = (notes, output_channel)
 
-        make_midi(tracks_for_midi, str(out_dir / f"{pattern_id}.mid"), ticks_per_quarter)
+        make_midi(tracks_for_midi, str(out_dir / f"{pattern_id}.mid"), ticks_per_quarter, length_ticks)
 
         try:
             roles = build_roles_json(instruments_config, notes_by_instrument, length_ticks)
