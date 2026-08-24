@@ -27,6 +27,11 @@ std::string TransportFSM::pick_variant(const std::string& section_name) {
     return chosen;
 }
 
+std::string TransportFSM::pick_main() {
+    current_main_pattern_ = pick_variant("main");
+    return current_main_pattern_;
+}
+
 void TransportFSM::request_start(std::optional<std::size_t> intro_variant) {
     if (intro_variant.has_value()) {
         const std::size_t count = intro_variant_count();
@@ -78,6 +83,19 @@ std::optional<std::string> TransportFSM::try_consume_stop() {
     fill_requested_ = false;
     break_requested_ = false;
 
+    // Fin dédiée à la variante main en cours (voir Style::tag_endings) --
+    // prioritaire sur le pool ending partagé, mais un choix EXPLICITE de
+    // variante ending demandé par l'utilisateur reste prioritaire sur elle
+    // (une décision délibérée de l'utilisateur ne doit jamais être
+    // court-circuitée par un comportement automatique).
+    if (!pending_ending_variant_.has_value() && !current_main_pattern_.empty()) {
+        auto it = style_.tag_endings.find(current_main_pattern_);
+        if (it != style_.tag_endings.end()) {
+            state_ = TransportState::Ending;
+            return it->second;
+        }
+    }
+
     if (has_section("ending")) {
         state_ = TransportState::Ending;
         if (pending_ending_variant_.has_value()) {
@@ -111,13 +129,13 @@ std::string TransportFSM::advance_to_next_pattern() {
 
             pending_intro_variant_.reset();
             state_ = TransportState::Main;
-            return pick_variant("main");
+            return pick_main();
         }
 
         case TransportState::Intro: {
             if (auto result = try_consume_stop()) return *result;
             state_ = TransportState::Main;
-            return pick_variant("main");
+            return pick_main();
         }
 
         case TransportState::Main: {
@@ -132,7 +150,7 @@ std::string TransportFSM::advance_to_next_pattern() {
                 state_ = TransportState::Break;
                 return pick_variant("break");
             }
-            return pick_variant("main");
+            return pick_main();
         }
 
         case TransportState::Fill: {
@@ -141,13 +159,13 @@ std::string TransportFSM::advance_to_next_pattern() {
             // le corps du morceau juste pour "faire les choses dans l'ordre").
             if (auto result = try_consume_stop()) return *result;
             state_ = TransportState::Main;
-            return pick_variant("main");
+            return pick_main();
         }
 
         case TransportState::Break: {
             if (auto result = try_consume_stop()) return *result;
             state_ = TransportState::Main;
-            return pick_variant("main");
+            return pick_main();
         }
 
         case TransportState::Ending: {

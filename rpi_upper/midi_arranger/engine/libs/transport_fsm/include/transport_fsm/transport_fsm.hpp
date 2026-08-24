@@ -93,9 +93,22 @@ private:
 
     std::map<std::string, std::size_t> variant_index_;  // rotation par section
 
+    // Dernier pattern "main" réellement joué (persiste durant Fill/Break,
+    // qui reviennent tous deux à Main -- une demande de stop honorée
+    // pendant un Fill doit quand même pouvoir utiliser la fin dédiée de la
+    // variante main en cours, voir Style::tag_endings). Vide tant qu'aucun
+    // main n'a encore joué (ex. stop pendant l'intro).
+    std::string current_main_pattern_;
+
     [[nodiscard]] bool has_section(const std::string& section_name) const;
     [[nodiscard]] std::size_t section_variant_count(const std::string& section_name) const;
     [[nodiscard]] std::string pick_variant(const std::string& section_name);
+
+    // Comme pick_variant("main"), mais mémorise aussi le choix dans
+    // current_main_pattern_ -- point de passage unique pour tous les
+    // retours vers Main, afin que try_consume_stop() sache toujours quelle
+    // variante vient d'être jouée.
+    [[nodiscard]] std::string pick_main();
 
     // Si un stop est en attente : consomme la demande, transitionne vers
     // Ending (variante explicite ou rotation) ou Stopped si pas de section

@@ -108,6 +108,14 @@ struct Style {
     std::map<std::string, InstrumentConfig> instruments;  // nom instrument -> config
     std::map<std::string, Pattern> patterns;               // id pattern -> Pattern chargé
 
+    // Fin courte, propre à une variante "main" précise (voir BackupBand's
+    // VARFLAG_DEFAULT_END, docs/midi_arranger/decisions.md) -- pattern_id
+    // de main -> pattern_id d'ending dédié, utilisé en priorité sur le pool
+    // "ending" partagé quand un stop survient juste après cette variante
+    // précise. Absent (map vide) = comportement inchangé (toujours le pool
+    // ending partagé).
+    std::map<std::string, std::string> tag_endings;
+
     [[nodiscard]] const Pattern& pattern(const std::string& pattern_id) const {
         return patterns.at(pattern_id);
     }

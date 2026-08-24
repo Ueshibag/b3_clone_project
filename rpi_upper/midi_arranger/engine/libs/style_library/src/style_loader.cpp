@@ -209,15 +209,29 @@ Style StyleLoader::load_from_directory(const std::string& dir_path) {
         for (auto it = j.at("instruments").begin(); it != j.at("instruments").end(); ++it) {
             style.instruments[it.key()] = parse_instrument_config(it.value());
         }
+
+        if (j.contains("tag_endings")) {
+            for (auto it = j.at("tag_endings").begin(); it != j.at("tag_endings").end(); ++it) {
+                style.tag_endings[it.key()] = it.value().get<std::string>();
+            }
+        }
     } catch (const nlohmann::json::exception& e) {
         throw std::runtime_error("StyleLoader: style.json malformé dans " + dir_path + ": " + e.what());
     }
 
-    // Collecte des ids de patterns uniques référencés par toutes les sections.
+    // Collecte des ids de patterns uniques référencés par toutes les sections
+    // -- et aussi par tag_endings, qui référence des patterns "ending"
+    // dédiés à une variante main précise, jamais listés dans sections eux-
+    // mêmes (sinon ils seraient éligibles à la rotation automatique du pool
+    // ending partagé, ce qui n'est pas leur rôle).
     std::set<std::string> pattern_ids;
     for (const auto& [section_name, ids] : style.sections) {
         (void)section_name;
         for (const auto& id : ids) pattern_ids.insert(id);
+    }
+    for (const auto& [main_id, ending_id] : style.tag_endings) {
+        (void)main_id;
+        pattern_ids.insert(ending_id);
     }
 
     for (const auto& id : pattern_ids) {
