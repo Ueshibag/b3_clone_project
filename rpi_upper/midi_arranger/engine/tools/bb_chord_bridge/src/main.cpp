@@ -23,7 +23,7 @@
 #include <string>
 #include <thread>
 
-#include "bb_chord_bridge.hpp"
+#include "bb_bridge/bb_chord_bridge.hpp"
 #include "chord_detector/chord_analyzer.hpp"
 #include "chord_detector/chord_template.hpp"
 #include "midi_io/alsa_sequencer_port.hpp"

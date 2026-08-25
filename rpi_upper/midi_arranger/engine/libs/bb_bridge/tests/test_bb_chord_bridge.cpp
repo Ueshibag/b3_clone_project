@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include "bb_chord_bridge.hpp"
+#include "bb_bridge/bb_chord_bridge.hpp"
 
 using namespace arranger;
 using Clock = std::chrono::steady_clock;
