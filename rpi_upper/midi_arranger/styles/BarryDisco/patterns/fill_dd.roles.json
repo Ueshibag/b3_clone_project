@@ -33,7 +33,7 @@
         "31": "fifth"
       }
     },
-    "piano": {
+    "guitar": {
       "mode": "chord_relative",
       "humanize": {
         "timing_jitter_ms": [
@@ -51,7 +51,7 @@
         "76": "third"
       }
     },
-    "guitar": {
+    "piano": {
       "mode": "chord_relative",
       "humanize": {
         "timing_jitter_ms": [

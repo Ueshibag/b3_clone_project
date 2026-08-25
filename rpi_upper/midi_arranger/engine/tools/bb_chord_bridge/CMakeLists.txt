@@ -1,0 +1,2 @@
+add_executable(bb_chord_bridge src/main.cpp)
+target_link_libraries(bb_chord_bridge PRIVATE bb_bridge chord_detector voicing_engine midi_io)

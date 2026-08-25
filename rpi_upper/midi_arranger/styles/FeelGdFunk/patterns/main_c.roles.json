@@ -1,0 +1,111 @@
+{
+  "length_ticks": 30720,
+  "reference_chord": "C",
+  "tracks": {
+    "drums": {
+      "mode": "absolute",
+      "humanize": {
+        "timing_jitter_ms": [
+          -6,
+          6
+        ],
+        "velocity_jitter": [
+          -10,
+          8
+        ]
+      }
+    },
+    "bass": {
+      "mode": "chord_relative",
+      "humanize": {
+        "timing_jitter_ms": [
+          -8,
+          8
+        ],
+        "velocity_jitter": [
+          -8,
+          8
+        ]
+      },
+      "default_role": "root",
+      "note_roles": {
+        "36": "root",
+        "48": "root",
+        "43": "fifth",
+        "40": "third"
+      }
+    },
+    "guitar": {
+      "mode": "chord_relative",
+      "humanize": {
+        "timing_jitter_ms": [
+          -8,
+          8
+        ],
+        "velocity_jitter": [
+          -8,
+          8
+        ]
+      },
+      "default_role": "root",
+      "note_roles": {}
+    },
+    "piano": {
+      "mode": "chord_relative",
+      "humanize": {
+        "timing_jitter_ms": [
+          -8,
+          8
+        ],
+        "velocity_jitter": [
+          -8,
+          8
+        ]
+      },
+      "default_role": "root",
+      "note_roles": {}
+    },
+    "trombone": {
+      "mode": "chord_relative",
+      "humanize": {
+        "timing_jitter_ms": [
+          -8,
+          8
+        ],
+        "velocity_jitter": [
+          -8,
+          8
+        ]
+      },
+      "default_role": "root",
+      "note_roles": {
+        "64": "third",
+        "59": "seventh",
+        "67": "fifth",
+        "69": "chord_tone_nearest",
+        "65": "chord_tone_nearest",
+        "60": "root"
+      }
+    },
+    "brass": {
+      "mode": "chord_relative",
+      "humanize": {
+        "timing_jitter_ms": [
+          -8,
+          8
+        ],
+        "velocity_jitter": [
+          -8,
+          8
+        ]
+      },
+      "default_role": "root",
+      "note_roles": {
+        "52": "third",
+        "60": "root",
+        "51": "chord_tone_nearest",
+        "59": "seventh"
+      }
+    }
+  }
+}

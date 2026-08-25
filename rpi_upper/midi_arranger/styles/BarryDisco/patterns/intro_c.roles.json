@@ -37,7 +37,7 @@
         "35": "chord_tone_nearest"
       }
     },
-    "piano": {
+    "guitar": {
       "mode": "chord_relative",
       "humanize": {
         "timing_jitter_ms": [
@@ -64,7 +64,7 @@
         "59": "seventh"
       }
     },
-    "guitar": {
+    "piano": {
       "mode": "chord_relative",
       "humanize": {
         "timing_jitter_ms": [

@@ -1,5 +1,6 @@
 {
-  "reference_chord": "C7",
+  "length_ticks": 7680,
+  "reference_chord": "C",
   "tracks": {
     "drums": {
       "mode": "absolute",
@@ -11,52 +12,113 @@
         "velocity_jitter": [
           -10,
           8
-        ],
-        "hihat_open_probability": 0.05
+        ]
       }
     },
     "bass": {
       "mode": "chord_relative",
-      "default_role": "root",
-      "note_roles": {
-        "36": "root",
-        "34": "seventh",
-        "31": "fifth"
-      },
       "humanize": {
         "timing_jitter_ms": [
           -8,
-          5
+          8
         ],
         "velocity_jitter": [
-          -6,
-          5
+          -8,
+          8
         ]
+      },
+      "default_role": "root",
+      "note_roles": {
+        "36": "root",
+        "33": "chord_tone_nearest",
+        "31": "fifth"
+      }
+    },
+    "piano": {
+      "mode": "chord_relative",
+      "humanize": {
+        "timing_jitter_ms": [
+          -8,
+          8
+        ],
+        "velocity_jitter": [
+          -8,
+          8
+        ]
+      },
+      "default_role": "root",
+      "note_roles": {
+        "71": "seventh",
+        "67": "fifth",
+        "64": "third",
+        "74": "chord_tone_nearest",
+        "79": "fifth"
       }
     },
     "guitar": {
       "mode": "chord_relative",
-      "default_role": "root",
-      "note_roles": {
-        "55": "fifth",
-        "48": "root",
-        "54": "chord_tone_nearest",
-        "60": "root"
-      },
       "humanize": {
         "timing_jitter_ms": [
-          -10,
-          10
+          -8,
+          8
         ],
         "velocity_jitter": [
           -8,
           8
+        ]
+      },
+      "default_role": "root",
+      "note_roles": {
+        "55": "fifth",
+        "48": "root",
+        "57": "chord_tone_nearest",
+        "60": "root"
+      }
+    },
+    "strings": {
+      "mode": "chord_relative",
+      "humanize": {
+        "timing_jitter_ms": [
+          -8,
+          8
         ],
-        "strum_spread_ms": [
-          2,
+        "velocity_jitter": [
+          -8,
           8
         ]
-      }
+      },
+      "default_role": "root",
+      "note_roles": {}
+    },
+    "brass1": {
+      "mode": "chord_relative",
+      "humanize": {
+        "timing_jitter_ms": [
+          -8,
+          8
+        ],
+        "velocity_jitter": [
+          -8,
+          8
+        ]
+      },
+      "default_role": "root",
+      "note_roles": {}
+    },
+    "brass2": {
+      "mode": "chord_relative",
+      "humanize": {
+        "timing_jitter_ms": [
+          -8,
+          8
+        ],
+        "velocity_jitter": [
+          -8,
+          8
+        ]
+      },
+      "default_role": "root",
+      "note_roles": {}
     }
   }
 }

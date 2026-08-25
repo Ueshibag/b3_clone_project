@@ -46,14 +46,14 @@
       "program": 33,
       "dashboard_group": "bass"
     },
-    "piano": {
+    "guitar": {
       "channel": 11,
-      "program": 4,
+      "program": 26,
       "dashboard_group": "others"
     },
-    "guitar": {
+    "piano": {
       "channel": 12,
-      "program": 27,
+      "program": 1,
       "dashboard_group": "others"
     },
     "strings": {
