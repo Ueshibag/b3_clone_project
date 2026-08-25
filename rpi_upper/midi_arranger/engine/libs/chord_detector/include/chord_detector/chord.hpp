@@ -29,6 +29,17 @@ struct Chord {
 
     [[nodiscard]] bool is_slash() const { return bass != root; }
     [[nodiscard]] std::string to_string() const;
+
+    // Égalité portant sur l'IDENTITÉ MUSICALE de l'accord (fondamentale,
+    // qualité, note de basse) -- délibérément PAS sur `confidence`, qui est
+    // un score de détection, pas une propriété de l'accord lui-même : deux
+    // détections aboutissant au même accord avec une confidence légèrement
+    // différente doivent être considérées identiques (voir
+    // CombinedChordState::operator== dans dual_keyboard.hpp, qui en a
+    // besoin pour son propre `= default`).
+    [[nodiscard]] bool operator==(const Chord& other) const {
+        return root == other.root && quality == other.quality && bass == other.bass;
+    }
 };
 
 }  // namespace arranger::chord_detector
