@@ -247,7 +247,17 @@ wait_for_condition "the FluidSynth MIDI input port" 50 0.2 \
     log "ERROR: FluidSynth MIDI input port not found (pattern: $FLUIDSYNTH_MIDI_IN_PATTERN)."
     exit 1
 }
-FLUIDSYNTH_MIDI_IN="$(pw_resolve_input_port "$FLUIDSYNTH_MIDI_IN_PATTERN")"
+# Format ALSA natif requis par -SEQOUT (pas le format PipeWire de
+# pw_resolve_input_port, utilise partout ailleurs pour pw_connect -- deux
+# espaces de noms differents pour le meme port, voir resolve_alsa_port_label
+# dans b3_lib.sh). Base sur aconnect -l, pas aseqdump -l : ce port d'entree
+# de FluidSynth est en ecriture seule, donc absent d'aseqdump -l (qui ne
+# liste que les ports lisibles), confirme empiriquement pendant ce chantier.
+FLUIDSYNTH_MIDI_IN="$(resolve_alsa_port_label "$FLUIDSYNTH_MIDI_IN_PATTERN")"
+if [ -z "$FLUIDSYNTH_MIDI_IN" ]; then
+    log "ERROR: impossible de resoudre le libelle de port ALSA de FluidSynth (motif: $FLUIDSYNTH_MIDI_IN_PATTERN)."
+    exit 1
+fi
 
 # ---------------------------------------------------------------------------
 # bb_chord_bridge : réconcilie les accords des deux claviers en un flux
