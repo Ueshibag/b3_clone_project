@@ -280,6 +280,7 @@ log "bb_chord_bridge : OK (PID $BBBRIDGE_PID)"
 # ---------------------------------------------------------------------------
 "$BACKUPBAND_BIN" -PREFS -MASTER "$BACKUPBAND_MASTER_CHANNEL_1INDEXED" \
     -SEQOUT "$FLUIDSYNTH_MIDI_IN" DRUMS BASS GUITAR PAD \
+    -OFF SOLO \
     -SEQIN \
     >> "$BACKUPBAND_LOG_FILE" 2>&1 &
 BACKUPBAND_PID=$!
