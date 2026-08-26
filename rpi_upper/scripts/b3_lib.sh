@@ -51,6 +51,33 @@ resolve_alsa_port_address() {
     aseqdump -l 2>/dev/null | awk -v name="$1" '$0 ~ name { print $1; exit }'
 }
 
+# resolve_alsa_port_label <port_name>
+#
+# Prints the raw ALSA sequencer PORT LABEL (e.g. "Synth input port
+# (2791:0)") of the first port belonging to the first client whose
+# `aconnect -l` line contains <port_name>. NOT the same thing as
+# pw_resolve_input_port/pw_resolve_output_port below, which return a
+# PipeWire-formatted name (e.g. "Midi-Bridge:FLUID Synth (2791)Synth
+# input port (2791:0) (playback)") suited for `pw-link`/`pw_connect`, but
+# NOT accepted by BackupBandNoGui's own -SEQOUT/-SEQIN arguments, which
+# expect the plain ALSA label instead -- two different namespaces for the
+# same underlying port.
+#
+# Deliberately based on `aconnect -l`, NOT `aseqdump -l` (also used
+# elsewhere in this file, e.g. resolve_alsa_port_address) : aseqdump only
+# lists READABLE ports (its own purpose being to dump FROM a port), so a
+# write-only INPUT port -- like FluidSynth's own MIDI input, exactly what
+# we need to resolve here -- never appears there at all, confirmed
+# empirically during this project (see docs/decisions.md). `aconnect -l`
+# lists every port regardless of direction.
+resolve_alsa_port_label() {
+    local pattern="$1"
+    aconnect -l 2>/dev/null | awk -v pat="$pattern" '
+        /^client [0-9]+:/ { printing = (index($0, pat) > 0); next }
+        printing && /^[[:space:]]+[0-9]+ /  { print; exit }
+    ' | sed -E "s/^[[:space:]]*[0-9]+ .(.*).[[:space:]]*\$/\1/" | sed -E 's/[[:space:]]+$//'
+}
+
 # wait_for_handshake_ack <port_name> <channel> <controller> <value> <timeout_s>
 #
 # Watches the given ALSA MIDI port (by name) for a Control Change event
