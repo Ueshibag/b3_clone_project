@@ -38,32 +38,49 @@ ALSA_PORT_NAME="b3_alsa_midi_motherboard"
 
 SETBFREE_BIN="/opt/setBfree/bin/setBfree"
 
-# --- Accompagnement automatique : bb_chord_bridge + BackupBandNoGui --------
-# Remplace l'ancien arranger_engine (styles Yamaha, abandonnes) -- voir
-# docs/decisions.md. bb_chord_bridge reconcilie les accords des deux
-# claviers en un flux unique et non ambigu, retransmis a BackupBandNoGui
-# (le "cerveau" d'accompagnement) sur son canal maitre ; BackupBandNoGui
-# joue basse/batterie/guitare/nappe via son PROPRE moteur audio interne
-# (styles + echantillons de BackupBand installes localement, voir
-# docs/decisions.md) -- PAS via FluidSynth, retire de ce script. Lance via
-# pw-jack, comme setBfree (evite le conflit entre un vrai serveur jackd et
-# PipeWire qui possede deja la carte son).
-BBBRIDGE_BIN="/home/pi/midi_arranger/engine/build/tools/bb_chord_bridge/bb_chord_bridge"
-BBBRIDGE_LOWER_CHANNEL=1
-BBBRIDGE_UPPER_CHANNEL=0
-# 0-indexe (convention de ce projet) -- ATTENTION, BackupBandNoGui compte
-# ses canaux de 1 a 16, PAS de 0 a 15 : ce canal doit toujours valoir
-# BACKUPBAND_MASTER_CHANNEL_1INDEXED moins 1, voir plus bas.
-BBBRIDGE_MASTER_CHANNEL=8
-BBBRIDGE_LOG_FILE="$B3_LOG_DIR/bb_chord_bridge.log"
+# --- Arrangeur automatique (rpi_upper/midi_arranger/engine) -----------------
+# Déployé via rpi_upper/scripts/deploy_engine.sh -- adapter ces chemins si tu
+# changes l'emplacement de déploiement.
+ARRANGER_BIN="/home/pi/midi_arranger/engine/build/rpi5-release/app/arranger_engine"
+ARRANGER_STYLE_DIR="/home/pi/midi_arranger/styles/Chicago12bar"
+ARRANGER_LOWER_CHANNEL=1
+ARRANGER_UPPER_CHANNEL=0
+ARRANGER_OSC_PORT=9000
+# Notes MIDI GM percussion des clics du métronome -- vide = valeurs par
+# défaut du moteur (Cowbell/Side Stick, voir Metronome::kAccentNote/
+# kRegularNote). À ajuster ICI (sans recompiler) si le volume perçu reste
+# insuffisant avec la soundfont chargée : voir table General MIDI percussion
+# (ex. 49 = Crash Cymbal 1, 42 = Closed Hi-Hat, tres audibles egalement).
+ARRANGER_METRONOME_ACCENT_NOTE=""
+ARRANGER_METRONOME_REGULAR_NOTE=""
+# IP ethernet du RPi lower (lien direct dédié, pas le WiFi) -- voir
+# rpi_lower/config/. À METTRE À JOUR si cette IP change.
+ARRANGER_STATUS_HOST="192.168.10.107"
+ARRANGER_STATUS_PORT=9001
+ARRANGER_LOG_FILE="$B3_LOG_DIR/arranger_engine.log"
 
-BACKUPBAND_BIN="/home/pi/backupband-code/BackupBandNoGui"
-# 1-indexe (convention de BackupBand) -- doit toujours valoir
-# BBBRIDGE_MASTER_CHANNEL plus 1.
-BACKUPBAND_MASTER_CHANNEL_1INDEXED=9
-BACKUPBAND_LOG_FILE="$B3_LOG_DIR/backupband.log"
-: > "$BBBRIDGE_LOG_FILE"
-: > "$BACKUPBAND_LOG_FILE"
+# --- FluidSynth : synthétiseur de l'arrangeur (basse/batterie/piano/guitare/
+# cordes -- PAS setBfree, qui n'émule qu'un orgue Hammond et ne sait pas
+# rendre ces instruments) ---------------------------------------------------
+# Gain global (-g fluidsynth) : le défaut FluidSynth est 0.2, délibérément
+# bas pour éviter tout écrêtage avec beaucoup de voix simultanées -- sans
+# rapport avec le niveau de setBfree (moteur de synthèse totalement
+# différent, propre étage de gain interne). Si TOUTE la sortie FluidSynth
+# (métronome ET instruments de l'arrangeur) semble faible par rapport à
+# l'orgue, c'est ce réglage qu'il faut remonter en premier, PAS le volume
+# ALSA "Master" (qui agit après le mixage, uniformément sur tout -- monter
+# Master pour compenser un FluidSynth trop bas monte aussi l'orgue déjà bien
+# réglé). Valeurs valides : 0 < gain < 10 (voir `fluidsynth --help`).
+# Augmenter PROGRESSIVEMENT (ex. 1.0, puis 2.0...) et vérifier l'absence
+# d'écrêtage/saturation à pleine polyphonie (accord tenu + plusieurs
+# instruments simultanés) avant de valider une valeur définitive.
+FLUIDSYNTH_GAIN="1.5"
+FLUIDSYNTH_BIN="/usr/bin/fluidsynth"
+SOUNDFONT_PATH="/home/pi/soundfonts/GeneralUser-GS.sf2"
+FLUIDSYNTH_MIDI_CLIENT_NAME="fluidsynth_arranger"  # passe a fluidsynth mais n'affecte pas le nom du port pw-link (voir FLUIDSYNTH_MIDI_IN_PATTERN plus bas)
+FLUIDSYNTH_LOG_FILE="$B3_LOG_DIR/fluidsynth.log"
+: > "$FLUIDSYNTH_LOG_FILE"
+: > "$ARRANGER_LOG_FILE"
 
 # --- pw-link port patterns (replace qpwgraph) -------------------------------
 # These are matched with `grep -F` against the output of `pw-link -o`/`-i`,
@@ -86,29 +103,26 @@ MB_MIDI_OUT_PATTERN="$ALSA_PORT_NAME"
 # CHANGE "PMK25H" below to whatever `pw-link -o` actually shows for it.
 PEDALS_MIDI_OUT_PATTERN="Arduino Leonardo"
 
-# bb_chord_bridge ALSA ports -- noms fixes cote ALSA (AlsaSequencerPort cree
-# toujours "arranger_in"/"arranger_out" quel que soit le nom du client passe
-# au constructeur -- confirme via `aconnect -l` : client "bb_chord_bridge",
-# ports "arranger_in"/"arranger_out"). Meme remarque que plus haut sur le
-# pont "Midi-Bridge:" qui accole client+port sans separateur -- on ne
-# retient que le suffixe de port.
-BBBRIDGE_MIDI_IN_PATTERN="arranger_in"
-BBBRIDGE_MIDI_OUT_PATTERN="arranger_out"
+# arranger_engine ALSA ports -- noms fixes cote ALSA (voir
+# AlsaSequencerPort::AlsaSequencerPort, client "arranger_engine" avec ports
+# "arranger_in"/"arranger_out"). Le pont "Midi-Bridge:" de ce Pi accole
+# client+port SANS separateur (confirme : "arranger_enginearranger_in", pas
+# "arranger_engine:arranger_in") -- on ne retient donc que le suffixe de port,
+# distinctif a lui seul, plutot que de deviner la convention de prefixe.
+ARRANGER_MIDI_IN_PATTERN="arranger_in"
+ARRANGER_MIDI_OUT_PATTERN="arranger_out"
 
-# BackupBandNoGui : port d'entree cree par -SEQIN (sans nom fourni). Motif
-# base sur le nom de CLIENT ("Backup Band", confirme empiriquement) plutot
-# que sur le libelle de port ("MIDI In", trop generique -- incoherent avec
-# la convention du reste de ce fichier, qui distingue toujours par un motif
-# de client distinctif, voir SETBFREE_MIDI_IN_PATTERN/PEDALS_MIDI_OUT_PATTERN).
-BACKUPBAND_MIDI_IN_PATTERN="Backup Band"
+# FluidSynth : entree MIDI. Le nom reel observe est
+# "Midi-Bridge:FLUID Synth (<PID>)Synth input port (<PID>:0) (playback)" --
+# -o midi.alsa_seq.id=... n'affecte PAS ce nom (verifie sur fluidsynth 2.4.4,
+# malgre la documentation officielle du parametre). "FLUID Synth" est stable
+# d'un lancement a l'autre (le PID, lui, change a chaque fois).
+FLUIDSYNTH_MIDI_IN_PATTERN="FLUID Synth"
 
-# BackupBandNoGui : sortie audio de son moteur interne, via pw-jack (comme
-# setBfree). Noms confirmes empiriquement sur ce Pi via `pw-link -o` :
-# "Backup Band:out_1" / "Backup Band:out_2" (convention numerotee, pas
-# left/right nomme comme setBfree -- out_1=gauche, out_2=droite, ordre
-# stereo standard).
-BACKUPBAND_AUDIO_OUT_L_PATTERN="Backup Band:out_1"
-BACKUPBAND_AUDIO_OUT_R_PATTERN="Backup Band:out_2"
+# FluidSynth : sortie audio -- noms confirmes sur ce Pi (client JACK natif via
+# pw-jack, comme setBfree) : "fluidsynth:left" / "fluidsynth:right".
+FLUIDSYNTH_AUDIO_OUT_L_PATTERN="fluidsynth:left"
+FLUIDSYNTH_AUDIO_OUT_R_PATTERN="fluidsynth:right"
 
 # System audio playback (ALSA sink), left/right channels.
 # CHANGE these to whatever `pw-link -i` actually shows on your Pi, e.g.
@@ -140,7 +154,7 @@ HANDSHAKE_TIMEOUT_S=5
 log "=== runb3: startup ==="
 
 # Volume au plancher AVANT de lancer quoi que ce soit qui produit du son
-# (ttymidi, setBfree, BackupBandNoGui) -- toute l'initialisation de
+# (ttymidi, setBfree, l'arrangeur, FluidSynth) -- toute l'initialisation de
 # la chaine audio se fait ainsi dans le silence ou presque. La remontee
 # progressive au volume cible n'intervient qu'en tout dernier, une fois la
 # chaine complete confirmee etablie (voir fin de script) -- voir le
@@ -148,11 +162,10 @@ log "=== runb3: startup ==="
 set_master_volume "$MASTER_VOLUME_FLOOR"
 log "Volume Master : plancher a ${MASTER_VOLUME_FLOOR}% (securite anti-pop, remontee en fin de script)."
 
-if [[ "$BACKUPBAND_AUDIO_OUT_L_PATTERN" == CHANGEME_* || "$BACKUPBAND_AUDIO_OUT_R_PATTERN" == CHANGEME_* ]]; then
-    log "ERROR: BACKUPBAND_AUDIO_OUT_L_PATTERN/R_PATTERN n'ont pas ete verifies sur ce Pi."
-    log "  Lance BackupBandNoGui une fois a la main (pw-jack ./BackupBandNoGui -PREFS"
-    log "  -MASTER 9 -SEQIN -OFF SOLO), joue un accord, puis 'pw-link -o' pour trouver"
-    log "  le vrai nom de ses ports de sortie audio, et mets a jour ces deux variables."
+if [[ "$FLUIDSYNTH_AUDIO_OUT_L_PATTERN" == CHANGEME_* || "$FLUIDSYNTH_AUDIO_OUT_R_PATTERN" == CHANGEME_* ]]; then
+    log "ERROR: FLUIDSYNTH_AUDIO_OUT_L_PATTERN/R_PATTERN n'ont pas ete verifies sur ce Pi."
+    log "  Lance FluidSynth une fois a la main (memes options que ci-dessous), puis"
+    log "  'pw-link -o' pour trouver le vrai nom, et mets a jour ces deux variables."
     exit 1
 fi
 
@@ -200,41 +213,40 @@ wait_for_condition "pw-jack setBfree (PID $SETBFREE_PID)" 25 0.2 process_alive "
 log "pw-jack setBfree : OK (PID $SETBFREE_PID)"
 
 # ---------------------------------------------------------------------------
-# bb_chord_bridge : réconcilie les accords des deux claviers en un flux
-# unique, retransmis à BackupBandNoGui (voir docs/decisions.md)
+# arranger_engine : arrangeur automatique (accompagnement rythmique)
 # ---------------------------------------------------------------------------
-"$BBBRIDGE_BIN" --lower-channel "$BBBRIDGE_LOWER_CHANNEL" --upper-channel "$BBBRIDGE_UPPER_CHANNEL" \
-    --master-channel "$BBBRIDGE_MASTER_CHANNEL" \
-    >> "$BBBRIDGE_LOG_FILE" 2>&1 &
-BBBRIDGE_PID=$!
+ARRANGER_EXTRA_ARGS=()
+[ -n "$ARRANGER_METRONOME_ACCENT_NOTE" ] && ARRANGER_EXTRA_ARGS+=(--metronome-accent-note "$ARRANGER_METRONOME_ACCENT_NOTE")
+[ -n "$ARRANGER_METRONOME_REGULAR_NOTE" ] && ARRANGER_EXTRA_ARGS+=(--metronome-regular-note "$ARRANGER_METRONOME_REGULAR_NOTE")
 
-wait_for_condition "bb_chord_bridge (PID $BBBRIDGE_PID)" 25 0.2 process_alive "$BBBRIDGE_PID" || {
-    log "ERROR: bb_chord_bridge did not start -- see $BBBRIDGE_LOG_FILE for details."
+"$ARRANGER_BIN" --style "$ARRANGER_STYLE_DIR" \
+    --lower-channel "$ARRANGER_LOWER_CHANNEL" --upper-channel "$ARRANGER_UPPER_CHANNEL" \
+    --osc-port "$ARRANGER_OSC_PORT" \
+    --status-host "$ARRANGER_STATUS_HOST" --status-port "$ARRANGER_STATUS_PORT" \
+    "${ARRANGER_EXTRA_ARGS[@]}" \
+    >> "$ARRANGER_LOG_FILE" 2>&1 &
+ARRANGER_PID=$!
+
+wait_for_condition "arranger_engine (PID $ARRANGER_PID)" 25 0.2 process_alive "$ARRANGER_PID" || {
+    log "ERROR: arranger_engine did not start -- see $ARRANGER_LOG_FILE for details."
     exit 1
 }
-log "bb_chord_bridge : OK (PID $BBBRIDGE_PID)"
+log "arranger_engine : OK (PID $ARRANGER_PID)"
 
 # ---------------------------------------------------------------------------
-# BackupBandNoGui : accompagnement (basse/batterie/guitare/nappe), pilote
-# par les accords reçus de bb_chord_bridge sur son canal maître. Moteur
-# audio INTERNE de BackupBand (styles + échantillons installés localement),
-# lancé via pw-jack -- comme setBfree -- pour parler à l'interface JACK de
-# PipeWire plutôt que de tenter de démarrer un vrai serveur jackd concurrent
-# (source du long chapitre de plantages documenté dans docs/decisions.md).
-# -OFF SOLO DOIT rester le tout dernier argument : un bug confirmé de
-# process_cmdline() dans BackupBand boucle indéfiniment si un autre drapeau
-# suit -OFF <robots> -- voir docs/decisions.md.
-/usr/bin/pw-jack "$BACKUPBAND_BIN" -PREFS -MASTER "$BACKUPBAND_MASTER_CHANNEL_1INDEXED" \
-    -SEQIN \
-    -OFF SOLO \
-    >> "$BACKUPBAND_LOG_FILE" 2>&1 &
-BACKUPBAND_PID=$!
+# FluidSynth : synthétiseur GM pour les instruments d'accompagnement générés
+# par l'arrangeur (basse/batterie/piano/guitare/cordes)
+# ---------------------------------------------------------------------------
+/usr/bin/pw-jack "$FLUIDSYNTH_BIN" -a jack -m alsa_seq -o midi.alsa_seq.id="$FLUIDSYNTH_MIDI_CLIENT_NAME" \
+    -g "$FLUIDSYNTH_GAIN" \
+    -is "$SOUNDFONT_PATH" >> "$FLUIDSYNTH_LOG_FILE" 2>&1 &
+FLUIDSYNTH_PID=$!
 
-wait_for_condition "BackupBandNoGui (PID $BACKUPBAND_PID)" 25 0.2 process_alive "$BACKUPBAND_PID" || {
-    log "ERROR: BackupBandNoGui did not start -- see $BACKUPBAND_LOG_FILE for details."
+wait_for_condition "FluidSynth (PID $FLUIDSYNTH_PID)" 25 0.2 process_alive "$FLUIDSYNTH_PID" || {
+    log "ERROR: FluidSynth did not start -- see $FLUIDSYNTH_LOG_FILE for details."
     exit 1
 }
-log "BackupBandNoGui : OK (PID $BACKUPBAND_PID)"
+log "FluidSynth : OK (PID $FLUIDSYNTH_PID)"
 
 # ---------------------------------------------------------------------------
 # PipeWire connections : Arduino <-> setBfree <-> system audio (pw-link)
@@ -274,40 +286,40 @@ wait_for_condition "the pedalboard ALSA MIDI output port" 50 0.2 \
 }
 PEDALS_MIDI_OUT="$(pw_resolve_output_port "$PEDALS_MIDI_OUT_PATTERN")"
 
-wait_for_condition "the bb_chord_bridge MIDI input port" 50 0.2 \
-    pw_input_port_exists "$BBBRIDGE_MIDI_IN_PATTERN" || {
-    log "ERROR: bb_chord_bridge MIDI input port not found (pattern: $BBBRIDGE_MIDI_IN_PATTERN)."
+wait_for_condition "the arranger_engine MIDI input port" 50 0.2 \
+    pw_input_port_exists "$ARRANGER_MIDI_IN_PATTERN" || {
+    log "ERROR: arranger_engine MIDI input port not found (pattern: $ARRANGER_MIDI_IN_PATTERN)."
     exit 1
 }
-BBBRIDGE_MIDI_IN="$(pw_resolve_input_port "$BBBRIDGE_MIDI_IN_PATTERN")"
+ARRANGER_MIDI_IN="$(pw_resolve_input_port "$ARRANGER_MIDI_IN_PATTERN")"
 
-wait_for_condition "the bb_chord_bridge MIDI output port" 50 0.2 \
-    pw_output_port_exists "$BBBRIDGE_MIDI_OUT_PATTERN" || {
-    log "ERROR: bb_chord_bridge MIDI output port not found (pattern: $BBBRIDGE_MIDI_OUT_PATTERN)."
+wait_for_condition "the arranger_engine MIDI output port" 50 0.2 \
+    pw_output_port_exists "$ARRANGER_MIDI_OUT_PATTERN" || {
+    log "ERROR: arranger_engine MIDI output port not found (pattern: $ARRANGER_MIDI_OUT_PATTERN)."
     exit 1
 }
-BBBRIDGE_MIDI_OUT="$(pw_resolve_output_port "$BBBRIDGE_MIDI_OUT_PATTERN")"
+ARRANGER_MIDI_OUT="$(pw_resolve_output_port "$ARRANGER_MIDI_OUT_PATTERN")"
 
-wait_for_condition "the BackupBandNoGui MIDI input port" 50 0.2 \
-    pw_input_port_exists "$BACKUPBAND_MIDI_IN_PATTERN" || {
-    log "ERROR: BackupBandNoGui MIDI input port not found (pattern: $BACKUPBAND_MIDI_IN_PATTERN)."
+wait_for_condition "the FluidSynth MIDI input port" 50 0.2 \
+    pw_input_port_exists "$FLUIDSYNTH_MIDI_IN_PATTERN" || {
+    log "ERROR: FluidSynth MIDI input port not found (pattern: $FLUIDSYNTH_MIDI_IN_PATTERN)."
     exit 1
 }
-BACKUPBAND_MIDI_IN="$(pw_resolve_input_port "$BACKUPBAND_MIDI_IN_PATTERN")"
+FLUIDSYNTH_MIDI_IN="$(pw_resolve_input_port "$FLUIDSYNTH_MIDI_IN_PATTERN")"
 
-wait_for_condition "the BackupBandNoGui audio output (L)" 50 0.2 \
-    pw_output_port_exists "$BACKUPBAND_AUDIO_OUT_L_PATTERN" || {
-    log "ERROR: BackupBandNoGui audio output (L) not found (pattern: $BACKUPBAND_AUDIO_OUT_L_PATTERN)."
+wait_for_condition "the FluidSynth audio output (L)" 50 0.2 \
+    pw_output_port_exists "$FLUIDSYNTH_AUDIO_OUT_L_PATTERN" || {
+    log "ERROR: FluidSynth audio output (L) not found (pattern: $FLUIDSYNTH_AUDIO_OUT_L_PATTERN)."
     exit 1
 }
-BACKUPBAND_OUT_L="$(pw_resolve_output_port "$BACKUPBAND_AUDIO_OUT_L_PATTERN")"
+FLUIDSYNTH_OUT_L="$(pw_resolve_output_port "$FLUIDSYNTH_AUDIO_OUT_L_PATTERN")"
 
-wait_for_condition "the BackupBandNoGui audio output (R)" 50 0.2 \
-    pw_output_port_exists "$BACKUPBAND_AUDIO_OUT_R_PATTERN" || {
-    log "ERROR: BackupBandNoGui audio output (R) not found (pattern: $BACKUPBAND_AUDIO_OUT_R_PATTERN)."
+wait_for_condition "the FluidSynth audio output (R)" 50 0.2 \
+    pw_output_port_exists "$FLUIDSYNTH_AUDIO_OUT_R_PATTERN" || {
+    log "ERROR: FluidSynth audio output (R) not found (pattern: $FLUIDSYNTH_AUDIO_OUT_R_PATTERN)."
     exit 1
 }
-BACKUPBAND_OUT_R="$(pw_resolve_output_port "$BACKUPBAND_AUDIO_OUT_R_PATTERN")"
+FLUIDSYNTH_OUT_R="$(pw_resolve_output_port "$FLUIDSYNTH_AUDIO_OUT_R_PATTERN")"
 
 wait_for_condition "the system playback port (L)" 50 0.2 \
     pw_input_port_exists "$SYSTEM_PLAYBACK_L_PATTERN" || {
@@ -330,18 +342,18 @@ pw_connect "$SETBFREE_OUT_R" "$SYSTEM_PLAYBACK_R" "setBfree -> system audio (R)"
 
 # Le pedalier ne participe pas a la detection d'accords (decision actee,
 # voir docs/midi_arranger/) -- seule la carte mere (claviers manuels)
-# alimente bb_chord_bridge. MB_MIDI_OUT a donc deux abonnes simultanes
-# (setBfree ET bb_chord_bridge), ce qu'ALSA/PipeWire gerent nativement.
-pw_connect "$MB_MIDI_OUT" "$BBBRIDGE_MIDI_IN" "motherboard -> bb_chord_bridge MIDI" || exit 1
+# alimente l'arrangeur. MB_MIDI_OUT a donc deux abonnes simultanes
+# (setBfree ET l'arrangeur), ce qu'ALSA/PipeWire gerent nativement.
+pw_connect "$MB_MIDI_OUT" "$ARRANGER_MIDI_IN" "motherboard -> arranger MIDI" || exit 1
 
-# bb_chord_bridge envoie l'accord reconcilie (un flux unique, non ambigu) au
-# canal maitre de BackupBandNoGui, qui joue directement via son propre
-# moteur audio interne -- pas de routage MIDI supplementaire vers un
-# synthetiseur externe necessaire.
-pw_connect "$BBBRIDGE_MIDI_OUT" "$BACKUPBAND_MIDI_IN" "bb_chord_bridge -> BackupBandNoGui MIDI" || exit 1
-
-pw_connect "$BACKUPBAND_OUT_L" "$SYSTEM_PLAYBACK_L" "BackupBandNoGui -> system audio (L)" || exit 1
-pw_connect "$BACKUPBAND_OUT_R" "$SYSTEM_PLAYBACK_R" "BackupBandNoGui -> system audio (R)" || exit 1
+# La sortie MIDI de l'arrangeur va vers FluidSynth -- PAS vers setBfree, qui
+# n'emule qu'un orgue Hammond et ne sait pas rendre basse/batterie/piano/
+# guitare/cordes. FluidSynth synthetise, puis SA sortie audio rejoint le
+# systeme audio exactement comme celle de setBfree (les deux se melangent
+# nativement au niveau du sink de lecture).
+pw_connect "$ARRANGER_MIDI_OUT" "$FLUIDSYNTH_MIDI_IN" "arranger -> FluidSynth MIDI" || exit 1
+pw_connect "$FLUIDSYNTH_OUT_L" "$SYSTEM_PLAYBACK_L" "FluidSynth -> system audio (L)" || exit 1
+pw_connect "$FLUIDSYNTH_OUT_R" "$SYSTEM_PLAYBACK_R" "FluidSynth -> system audio (R)" || exit 1
 
 log "pw-link connections : OK"
 

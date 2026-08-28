@@ -1,0 +1,127 @@
+{
+  "length_ticks": 30720,
+  "reference_chord": "C",
+  "tracks": {
+    "drums": {
+      "mode": "absolute",
+      "humanize": {
+        "timing_jitter_ms": [
+          -6,
+          6
+        ],
+        "velocity_jitter": [
+          -10,
+          8
+        ]
+      }
+    },
+    "bass": {
+      "mode": "chord_relative",
+      "humanize": {
+        "timing_jitter_ms": [
+          -8,
+          8
+        ],
+        "velocity_jitter": [
+          -8,
+          8
+        ]
+      },
+      "default_role": "root",
+      "note_roles": {
+        "36": "root",
+        "40": "third",
+        "43": "fifth",
+        "45": "chord_tone_nearest"
+      }
+    },
+    "guitar": {
+      "mode": "chord_relative",
+      "humanize": {
+        "timing_jitter_ms": [
+          -8,
+          8
+        ],
+        "velocity_jitter": [
+          -8,
+          8
+        ]
+      },
+      "default_role": "root",
+      "note_roles": {
+        "59": "seventh",
+        "64": "third",
+        "67": "fifth"
+      }
+    },
+    "piano": {
+      "mode": "chord_relative",
+      "humanize": {
+        "timing_jitter_ms": [
+          -8,
+          8
+        ],
+        "velocity_jitter": [
+          -8,
+          8
+        ]
+      },
+      "default_role": "root",
+      "note_roles": {
+        "55": "fifth",
+        "48": "root",
+        "59": "seventh",
+        "67": "fifth",
+        "64": "third",
+        "60": "root",
+        "65": "chord_tone_nearest",
+        "69": "chord_tone_nearest",
+        "66": "chord_tone_nearest",
+        "72": "root",
+        "63": "chord_tone_nearest"
+      }
+    },
+    "trombone": {
+      "mode": "chord_relative",
+      "humanize": {
+        "timing_jitter_ms": [
+          -8,
+          8
+        ],
+        "velocity_jitter": [
+          -8,
+          8
+        ]
+      },
+      "default_role": "root",
+      "note_roles": {
+        "59": "seventh",
+        "67": "fifth",
+        "64": "third",
+        "71": "seventh"
+      }
+    },
+    "brass": {
+      "mode": "chord_relative",
+      "humanize": {
+        "timing_jitter_ms": [
+          -8,
+          8
+        ],
+        "velocity_jitter": [
+          -8,
+          8
+        ]
+      },
+      "default_role": "root",
+      "note_roles": {
+        "60": "root",
+        "48": "root",
+        "63": "chord_tone_nearest",
+        "65": "chord_tone_nearest",
+        "51": "chord_tone_nearest",
+        "53": "chord_tone_nearest"
+      }
+    }
+  }
+}

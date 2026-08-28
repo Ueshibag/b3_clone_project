@@ -1,0 +1,75 @@
+{
+  "id": "BarryDisco",
+  "name": "Barry Disco",
+  "family": "Blues & Soul",
+  "genre": "disco",
+  "time_signature": "4/4",
+  "tempo_range": {
+    "min": 100,
+    "max": 140,
+    "default": 130
+  },
+  "swing_ratio": 0.5,
+  "sections": {
+    "intro": [
+      "intro_a",
+      "intro_b",
+      "intro_c"
+    ],
+    "main": [
+      "main_a",
+      "main_b",
+      "main_c",
+      "main_d"
+    ],
+    "fill": [
+      "fill_aa",
+      "fill_bb",
+      "fill_cc",
+      "fill_dd",
+      "fill_ba"
+    ],
+    "ending": [
+      "ending_a",
+      "ending_b",
+      "ending_c"
+    ]
+  },
+  "instruments": {
+    "drums": {
+      "channel": 9,
+      "program": null,
+      "dashboard_group": "drums"
+    },
+    "bass": {
+      "channel": 10,
+      "program": 33,
+      "dashboard_group": "bass"
+    },
+    "guitar": {
+      "channel": 11,
+      "program": 26,
+      "dashboard_group": "others"
+    },
+    "piano": {
+      "channel": 12,
+      "program": 1,
+      "dashboard_group": "others"
+    },
+    "strings": {
+      "channel": 13,
+      "program": 49,
+      "dashboard_group": "others"
+    },
+    "phrase1": {
+      "channel": 14,
+      "program": 66,
+      "dashboard_group": "others"
+    },
+    "phrase2": {
+      "channel": 15,
+      "program": 61,
+      "dashboard_group": "others"
+    }
+  }
+}
