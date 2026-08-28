@@ -78,6 +78,35 @@ resolve_alsa_port_label() {
     ' | sed -E "s/^[[:space:]]*[0-9]+ .(.*).[[:space:]]*\$/\1/" | sed -E 's/[[:space:]]+$//'
 }
 
+# resolve_alsa_client_port_address <port_name>
+#
+# Prints the "client:port" ALSA sequencer address (e.g. "132:0") of the
+# first port belonging to the first client whose `aconnect -l` line
+# contains <port_name> -- same aconnect-based approach as
+# resolve_alsa_port_label above (and for the same reason : a port that is
+# itself a write-target, like aseqdump's own listening port or
+# BackupBandNoGui's -SEQIN port, does not appear in `aseqdump -l`, unlike
+# resolve_alsa_port_address, confirmed empirically during this project).
+# Portable awk (no gawk-specific match() with capture array).
+resolve_alsa_client_port_address() {
+    local pattern="$1"
+    aconnect -l 2>/dev/null | awk -v pat="$pattern" '
+        /^client [0-9]+:/ {
+            printing = (index($0, pat) > 0)
+            if (printing) {
+                n = split($0, parts, "[ :]+")
+                client = parts[2]
+            }
+            next
+        }
+        printing && /^[[:space:]]+[0-9]+ / {
+            n2 = split($0, parts2, " ")
+            print client ":" parts2[1]
+            exit
+        }
+    '
+}
+
 # wait_for_handshake_ack <port_name> <channel> <controller> <value> <timeout_s>
 #
 # Watches the given ALSA MIDI port (by name) for a Control Change event
