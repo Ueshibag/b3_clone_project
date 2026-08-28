@@ -66,3 +66,20 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# =============================================================================
+# BackupBand (rpi_upper/backupband/)
+# =============================================================================
+# Donnees volumineuses -- telechargees separement (comme la soundfont
+# GeneralUser-GS), jamais versionnees. Voir docs/decisions.md.
+/rpi_upper/backupband/Instruments/
+/rpi_upper/backupband/Styles/
+# Genere par configure.sh -- pas du code source.
+/rpi_upper/backupband/src/Options.h
+# Binaires compiles, extensions non-standard -- *.o/*.so deja couverts
+# par les motifs C++ generiques plus haut.
+/rpi_upper/backupband/BackupBand
+/rpi_upper/backupband/BackupBandNoGui
+/rpi_upper/backupband/StyleEdit
+/rpi_upper/backupband/ConvertWave
+/rpi_upper/backupband/src/crc
