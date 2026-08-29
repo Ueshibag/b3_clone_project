@@ -41,7 +41,7 @@ SETBFREE_BIN="/opt/setBfree/bin/setBfree"
 # --- Arrangeur automatique (rpi_upper/midi_arranger/engine) -----------------
 # Déployé via rpi_upper/scripts/deploy_engine.sh -- adapter ces chemins si tu
 # changes l'emplacement de déploiement.
-ARRANGER_BIN="/home/pi/midi_arranger/engine/build/rpi5-release/app/arranger_engine"
+ARRANGER_BIN="/home/pi/midi_arranger/engine/build/app/arranger_engine"
 ARRANGER_STYLE_DIR="/home/pi/midi_arranger/styles/Chicago12bar"
 ARRANGER_LOWER_CHANNEL=1
 ARRANGER_UPPER_CHANNEL=0
