@@ -153,18 +153,6 @@ HANDSHAKE_TIMEOUT_S = 5.0
 _arduino_handshake_ack_event = threading.Event()
 
 # ---------------------------------------------------------------------------
-# UDP bridge between the two Raspberry Pis
-# ---------------------------------------------------------------------------
-UDP_IP   = "192.168.0.105"   # RPI-UP address (receives UDP from RPI-LO)
-UDP_PORT = 5005
-
-# ---------------------------------------------------------------------------
-# MIDI messages types
-# ---------------------------------------------------------------------------
-MIDI_PROGRAM_CHANGE = "program_change"
-MIDI_CONTROL_CHANGE = "control_change"
-
-# ---------------------------------------------------------------------------
 # Module-level helpers
 # ---------------------------------------------------------------------------
 
@@ -363,10 +351,6 @@ class B3Controller:
         # ---- MIDI ports ----
         self.midi_in_controls:    Optional[mido.ports.BaseInput]  = None
         self.b3_virtual_midi_out: Optional[mido.ports.BaseOutput] = None
-        self.bb_virtual_midi_out: Optional[mido.ports.BaseOutput] = None
-
-        # ---- UDP socket ----
-        self.sock: Optional[socket.socket] = None
 
         # Register cleanup before opening any resource so that a partially-
         # constructed instance is still cleaned up correctly on exit.
@@ -407,9 +391,6 @@ class B3Controller:
         self._send_reverb_change(self.reverb_value)
         self._send_overdrive_change(self.overdrive_value)
 
-        # TODO : uncomment the following on RPI
-        # self._start_udp_receiver()
-
         logger.info(
             "Controller created (GUI not yet linked)",
             extra={"class_name": self.__class__.__name__},
@@ -436,7 +417,7 @@ class B3Controller:
     def midi_setup(self) -> None:
         """
         Opens the single ALSA MIDI input port bridged from the Arduino DUE by
-        ttymidi, plus two virtual output ports for setBfree and BackupBand.
+        ttymidi, plus a virtual output port for setBfree.
 
         With the unified DUE architecture all organ signals arrive at the same
         port; the former TTY_MIDI_CONTROLS / TTY_MIDI_DRAWBARS split was only
@@ -460,7 +441,6 @@ class B3Controller:
             )
 
         self.b3_virtual_midi_out = mido.open_output("B3_Virtual_MIDI_Port", virtual=True)
-        self.bb_virtual_midi_out = mido.open_output("BB_Virtual_MIDI_Port", virtual=True)
 
     # ------------------------------------------------------------------
     # Unified MIDI input callback
@@ -564,76 +544,6 @@ class B3Controller:
                 "Program Change %d outside expected drawbars preset range.", prog,
                 extra={"class_name": self.__class__.__name__},
             )
-
-    # ------------------------------------------------------------------
-    # UDP bridge (RPI-LO → RPI-UP)
-    # ------------------------------------------------------------------
-
-    def _start_udp_receiver(self, host: str = UDP_IP, port: int = UDP_PORT) -> None:
-        """Binds the UDP socket and starts the receiver thread."""
-        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.sock.bind((host, port))
-        threading.Thread(
-            target=self.decode_incoming_udp_messages, daemon=True, name="udp-receiver"
-        ).start()
-        logger.info(
-            "Listening for UDP messages on %s:%d", host, port,
-            extra={"class_name": self.__class__.__name__},
-        )
-
-    def decode_incoming_udp_messages(self) -> None:
-        """
-        Receives UDP messages from RPI-LO and translates them into MIDI
-        messages forwarded to BackupBand.
-
-        Recoverable errors (malformed payload, unknown command type) are logged
-        and the loop continues.  The loop only exits when the socket is closed
-        at shutdown (OSError).
-        """
-        while True:
-            try:
-                raw, addr = self.sock.recvfrom(1024)
-            except OSError:
-                break   # socket closed during shutdown
-
-            try:
-                text  = raw.decode("utf-8").strip()
-                parts = text.split()
-                msg_type = parts[0] if parts else ""
-
-                logger.info(
-                    "UDP from %s: %s", addr, text,
-                    extra={"class_name": self.__class__.__name__},
-                )
-
-                if msg_type == MIDI_PROGRAM_CHANGE and len(parts) >= 3:
-                    self.bb_virtual_midi_out.send(
-                        mido.Message(MIDI_PROGRAM_CHANGE,
-                                     program=int(parts[1]), channel=int(parts[2]))
-                    )
-                elif msg_type == MIDI_CONTROL_CHANGE and len(parts) >= 4:
-                    self.bb_virtual_midi_out.send(
-                        mido.Message(MIDI_CONTROL_CHANGE,
-                                     control=int(parts[1]),
-                                     value=int(parts[2]),
-                                     channel=int(parts[3]))
-                    )
-                else:
-                    logger.warning(
-                        "Unrecognised UDP message: %r", text,
-                        extra={"class_name": self.__class__.__name__},
-                    )
-
-            except (ValueError, IndexError) as exc:
-                logger.error(
-                    "Malformed UDP payload %r: %s", raw, exc,
-                    extra={"class_name": self.__class__.__name__},
-                )
-            except Exception:
-                logger.exception(
-                    "Unexpected error processing UDP packet",
-                    extra={"class_name": self.__class__.__name__},
-                )
 
     # ------------------------------------------------------------------
     # GUI wiring
@@ -754,15 +664,15 @@ class B3Controller:
 
     def _close_resources(self) -> None:
         """
-        Closes all MIDI ports and the UDP socket.  Registered with ``atexit``
-        in ``__init__`` so it runs exactly once at interpreter exit.
+        Closes all MIDI ports.  Registered with ``atexit`` in ``__init__`` so
+        it runs exactly once at interpreter exit.
 
         Each resource is checked for ``None`` because ``__init__`` may have
         raised before every resource was successfully opened.
         """
         logger.info("Closing resources...", extra={"class_name": self.__class__.__name__})
 
-        for port in (self.midi_in_controls, self.b3_virtual_midi_out, self.bb_virtual_midi_out):
+        for port in (self.midi_in_controls, self.b3_virtual_midi_out):
             if port is not None:
                 try:
                     if hasattr(port, "callback"):
@@ -770,9 +680,3 @@ class B3Controller:
                     port.close()
                 except Exception:
                     logger.exception("Error closing MIDI port %s", port)
-
-        if self.sock is not None:
-            try:
-                self.sock.close()
-            except OSError:
-                pass
