@@ -17,14 +17,14 @@ from typing import Optional
 from PySide6.QtCore import Qt, Signal, QTimer
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QWidget, QTabWidget, QLabel, QPushButton, QGridLayout,
+    QApplication, QWidget, QStackedWidget, QLabel, QPushButton, QGridLayout,
     QHBoxLayout, QVBoxLayout,
 )
 
 import b3_up_controller as ctl  # noqa: E402
 
 from .paths import BASE_DIR
-from .theme import sc, vintage_font, PAL, _ensure_vintage_font_loaded
+from .theme import sc, vintage_font, PAL
 from .common_widgets import PlateTitle, RoundedIvoryFrame
 from .seven_segment import DrawbarGroupReadout
 from .drawbar_buttons import DrawbarPresetButton, BankSelectButton
@@ -33,11 +33,19 @@ from .knobs import RotaryKnob, VibratoChorusSelector
 logger = logging.getLogger("b3clone")
 
 
-class B3Gui(QTabWidget):
+class B3Gui(QWidget):
     """
     PySide6 equivalent of the customtkinter B3Gui: builds the "Registrations"
-    and "System" tabs and wires them to the controller, using the same public
-    surface the controller already calls (see module docstring).
+    and "System" pages and wires them to the controller, using the same
+    public surface the controller already calls (see module docstring).
+
+    Anciennement un QTabWidget (onglets Registrations/System) -- remplace
+    par un QStackedWidget + navigation par swipe plein ecran (voir
+    swipe_navigator.py, meme mecanisme que le Pi lower), l'ecran ne laissant
+    pas la place a la fois pour des onglets ET un contenu confortable. Le
+    contenu des deux pages (_build_registrations_tab/_build_system_tab)
+    reste inchange -- seul le mecanisme de navigation change, voir decision
+    utilisateur.
     """
     show_shutdown_sequence_requested = Signal()
 
@@ -59,8 +67,17 @@ class B3Gui(QTabWidget):
 
         self.registrations_tab = QWidget()
         self.system_tab = QWidget()
-        self.addTab(self.registrations_tab, "Registrations")
-        self.addTab(self.system_tab, "System")
+
+        # stacked_widget expose publiquement (pas self._stacked) : App a
+        # besoin de la reference pour y installer le SwipeNavigator --
+        # voir app.py.
+        self.stacked_widget = QStackedWidget()
+        self.stacked_widget.addWidget(self.registrations_tab)
+        self.stacked_widget.addWidget(self.system_tab)
+
+        outer_layout = QVBoxLayout(self)
+        outer_layout.setContentsMargins(0, 0, 0, 0)
+        outer_layout.addWidget(self.stacked_widget)
 
         self._build_registrations_tab()
         self._build_system_tab()
@@ -90,24 +107,9 @@ class B3Gui(QTabWidget):
         QTimer.singleShot(3000, self.shutdown_sequence_done.set)
 
     def _apply_vintage_style(self) -> None:
-        font_family = _ensure_vintage_font_loaded()
+        # Plus de regles QTabBar/QTabWidget::pane -- onglets remplaces par
+        # le swipe (voir docstring de la classe). QLabel inchange.
         self.setStyleSheet(f"""
-            QTabWidget::pane {{ border: 0; background: transparent; }}
-            QTabBar::tab {{
-                background: {PAL.PANEL_BG.name()};
-                color: {PAL.CREAM.name()};
-                font-family: "{font_family}";
-                border: 1px solid {PAL.BRASS_DARK.name()};
-                border-bottom: none;
-                padding: 8px 22px;
-                font-weight: bold;
-                border-top-left-radius: 6px;
-                border-top-right-radius: 6px;
-            }}
-            QTabBar::tab:selected {{
-                background: {PAL.AMBER.name()};
-                color: #241a0a;
-            }}
             QLabel {{ color: {PAL.CREAM.name()}; background: transparent; }}
         """)
 

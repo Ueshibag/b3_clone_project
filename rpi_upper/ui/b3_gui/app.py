@@ -25,6 +25,7 @@ from .theme import PAL
 from .paths import BASE_DIR
 from .common_widgets import AnthraciteBackground
 from .gui import B3Gui
+from .swipe_navigator import SwipeNavigator
 
 logger = logging.getLogger("b3clone")
 
@@ -39,11 +40,21 @@ class App(QWidget):
         self._background = AnthraciteBackground(self)
         self._welcome_overlay = None
         self.gui = B3Gui(controller=ctrl, parent=self)
-        self.gui.setStyleSheet(self.gui.styleSheet() + "\nQTabWidget { background: transparent; }")
+        # B3Gui n'est plus un QTabWidget (voir gui.py) -- transparence
+        # appliquee directement sur lui-meme, pas sur "QTabWidget" (regle
+        # devenue sans effet depuis le retrait des onglets).
+        self.gui.setStyleSheet(self.gui.styleSheet() + "\nB3Gui { background: transparent; }")
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(self.gui)
+
+        # Swipe n'importe ou sur l'ecran (remplace les onglets Registrations/
+        # System) -- meme mecanisme que le Pi lower, installe sur `self`
+        # (widget racine) pour etre actif sur toute la fenetre, widgets
+        # enfants compris. Voir swipe_navigator.py et decision utilisateur.
+        self._swipe_navigator = SwipeNavigator(self.gui.stacked_widget)
+        self.installEventFilter(self._swipe_navigator)
 
         if ctl.is_running_on_raspberry_pi():
             self.showFullScreen()
