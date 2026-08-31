@@ -172,6 +172,16 @@ class SevenSegmentDisplay(QFrame):
             self._digits.append(d)
             layout.addWidget(d)
 
+        # QSizePolicy.Policy.Fixed seul ne suffit pas a empecher Qt
+        # d'agrandir ce cadre au-dela de sa taille naturelle si le layout
+        # englobant lui laisse de l'espace vertical disponible (constate
+        # dans _InstrumentVolumeRow : hauteur reelle de 480px au lieu des
+        # ~64px attendus, memes symptomes que le bug deja rencontre sur
+        # LinearSlider) -- fige explicitement la hauteur, calculee
+        # maintenant que tous les chiffres sont ajoutes (sizeHint() la
+        # reflete correctement a ce stade).
+        self.setFixedHeight(self.sizeHint().height())
+
     def set(self, progress: float) -> None:
         progress = max(0.0, min(1.0, progress))
         self.set_value(round(progress * 99))

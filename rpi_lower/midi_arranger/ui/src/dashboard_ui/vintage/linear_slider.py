@@ -24,12 +24,23 @@ class LinearSlider(QWidget):
 
     changed = Signal(int)
 
-    def __init__(self, value: int = 80, parent: Optional[QWidget] = None) -> None:
+    def __init__(self, value: int = 80, handle_width: int = 34, track_height: int = 46,
+                 parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._value = max(0, min(100, value))
         self._dragging = False
-        self._handle_w = sc(34)
-        self.setMinimumHeight(sc(46))
+        # handle_width/track_height parametrables (defauts = valeurs
+        # d'origine, inchangees pour tout appelant existant) -- voir le
+        # slider MASTER du panneau VOLUME, agrandi pour l'ergonomie tactile
+        # (decision utilisateur). Min ET max fixes a la meme valeur (pas
+        # seulement setMinimumHeight) : la politique de taille verticale
+        # "Fixed" ne suffisait pas a elle seule a empecher le widget de
+        # s'etirer bien au-dela (480px constates en pratique) quand le
+        # layout parent lui laissait de l'espace vertical disponible.
+        self._handle_w = sc(handle_width)
+        track_h = sc(track_height)
+        self.setMinimumHeight(track_h)
+        self.setMaximumHeight(track_h)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 

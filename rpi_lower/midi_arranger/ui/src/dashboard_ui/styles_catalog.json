@@ -4,21 +4,166 @@
       {
         "id": "BarryDisco",
         "name": "Barry Disco",
-        "instruments": [
-          "DRUMS",
-          "BASS",
-          "GUITAR",
-          "PIANO",
-          "STRINGS"
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "guitar",
+              "piano",
+              "strings",
+              "phrase1",
+              "phrase2"
+            ]
+          }
         ]
       },
       {
-        "id": "Chicago12bar",
-        "name": "Chicago 12 Bar",
-        "instruments": [
-          "DRUMS",
-          "BASS",
-          "GUITAR"
+        "id": "BluesRock",
+        "name": "Blues Rock",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "piano",
+              "guitar",
+              "strings",
+              "brass1",
+              "brass2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Chicago12bae",
+        "name": "Chicago 12Bar",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "piano",
+              "guitar",
+              "strings",
+              "brass1",
+              "brass2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ClassicBlues",
+        "name": "Classic Blues",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "piano",
+              "guitar",
+              "organ",
+              "harmonica"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "DublinRock",
+        "name": "Dublin Rock",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "piano",
+              "guitar",
+              "organ",
+              "brass"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "FeelGdFunk",
+        "name": "Feel Good Funk",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "guitar",
+              "piano",
+              "trombone",
+              "brass"
+            ]
+          }
         ]
       }
     ]

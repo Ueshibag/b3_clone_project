@@ -209,6 +209,14 @@ class DotMatrixDisplay(QFrame):
             self._chars.append(c)
             layout.addWidget(c)
 
+        # QSizePolicy.Policy.Fixed seul ne suffit pas a empecher Qt
+        # d'agrandir ce cadre au-dela de sa taille naturelle si le layout
+        # englobant lui laisse de l'espace vertical disponible (meme bug
+        # racine que LinearSlider, voir historique) -- fige explicitement
+        # la hauteur, calculee maintenant que tous les caracteres sont
+        # ajoutes (sizeHint() la reflete correctement a ce stade).
+        self.setFixedHeight(self.sizeHint().height())
+
     def set_text(self, text: str) -> None:
         text = text[: len(self._chars)].ljust(len(self._chars))
         for widget, ch in zip(self._chars, text):
