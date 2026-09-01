@@ -29,6 +29,7 @@ from .common_widgets import PlateTitle, RoundedIvoryFrame
 from .seven_segment import DrawbarGroupReadout
 from .drawbar_buttons import DrawbarPresetButton, BankSelectButton
 from .knobs import RotaryKnob, VibratoChorusSelector
+from .system_status import build_system_status_grid
 
 logger = logging.getLogger("b3clone")
 
@@ -48,6 +49,12 @@ class B3Gui(QWidget):
     utilisateur.
     """
     show_shutdown_sequence_requested = Signal()
+    # Emis depuis n'importe quel thread (le port MIDI est lu sur son propre
+    # thread par mido, voir b3_up_controller.on_midi_message) -- connexion
+    # Qt automatique en file d'attente vers le thread GUI, jamais
+    # manipulee directement depuis le thread MIDI. (kind, channel 1-indexe,
+    # detail) -- voir system_status.MidiLogPanel.add_message.
+    midi_message_received = Signal(str, int, str)
 
     def __init__(self, controller: "ctl.B3Controller", parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -314,15 +321,28 @@ class B3Gui(QWidget):
                 self.update_lower_drawbars_display(self.controller.get_lower_dbars_value())
 
     def _build_system_tab(self) -> None:
-        layout = QHBoxLayout(self.system_tab)
-        layout.setContentsMargins(16, 16, 16, 16)
-        lbl = QLabel("IP Address : ")
-        lbl.setFont(vintage_font(sc(12)))
-        self.label_ip_address_value = QLabel(ctl.get_rpi_ip_address())
-        self.label_ip_address_value.setFont(vintage_font(sc(12)))
-        layout.addWidget(lbl)
-        layout.addWidget(self.label_ip_address_value)
-        layout.addStretch(1)
+        outer = QVBoxLayout(self.system_tab)
+        outer.setContentsMargins(sc(20), sc(16), sc(20), sc(16))
+
+        grid, midi_panel, process_panel, stats_panel, volume_panel = \
+            build_system_status_grid(ctl.get_rpi_ip_address())
+        outer.addLayout(grid)
+
+        self.midi_message_received.connect(midi_panel.add_message)
+
+        # Rafraichissement periodique (process/CPU/temperature/volume) --
+        # le journal MIDI, lui, est evenementiel (voir midi_message_received
+        # ci-dessus), pas concerne par ce minuteur. Reference conservee sur
+        # self pour eviter que Python ne le recupere (garbage collection).
+        def _refresh_periodic() -> None:
+            process_panel.refresh()
+            stats_panel.refresh()
+            volume_panel.refresh()
+
+        _refresh_periodic()  # premiere valeur immediate, pas d'attente du premier tick
+        self._system_refresh_timer = QTimer(self)
+        self._system_refresh_timer.timeout.connect(_refresh_periodic)
+        self._system_refresh_timer.start(3000)
 
     def update_vibrato_chorus_display(self, midi_program: int) -> None:
         logger.info(

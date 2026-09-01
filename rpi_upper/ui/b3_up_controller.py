@@ -250,6 +250,24 @@ def is_port_connected(port_name: str) -> bool:
     return port_name in mido.get_output_names()
 
 
+def format_midi_message_for_log(message: mido.Message) -> tuple[str, int, str]:
+    """Formate *message* pour le journal MIDI de la page System (voir
+    system_status.MidiLogPanel) : (nature courte, canal 1-indexe pour
+    affichage humain -- mido utilise 0-15 en interne --, detail). Types non
+    geres explicitement (ex. sysex, clock) retombent sur message.type tel
+    quel plutot que de planter."""
+    channel = getattr(message, "channel", None)
+    channel_1indexed = (channel + 1) if channel is not None else 0
+
+    if message.type in ("note_on", "note_off"):
+        return "Note", channel_1indexed, f"{message.note} vel={message.velocity}"
+    if message.type == "control_change":
+        return "CC", channel_1indexed, f"CC{message.control}={message.value}"
+    if message.type == "program_change":
+        return "PC", channel_1indexed, f"prog={message.program}"
+    return message.type, channel_1indexed, ""
+
+
 def is_midi_program_change(message: mido.Message) -> bool:
     """ Returns True if MIDI *message* type is Program Change. """
     return message.type == "program_change"
@@ -455,6 +473,15 @@ class B3Controller:
         """
         if self.gui is None:
             return   # GUI not yet wired; ignore messages during startup
+
+        # Journal MIDI de la page System (voir system_status.MidiLogPanel)
+        # -- TOUS les messages recus sur ce port, pas seulement ceux geres
+        # ci-dessous, pour un journal fidele a ce qui arrive reellement.
+        # Signal Qt (thread-safe) : ce callback tourne sur le thread propre
+        # de mido, pas le thread GUI -- jamais toucher le widget
+        # directement ici.
+        kind, channel, detail = format_midi_message_for_log(message)
+        self.gui.midi_message_received.emit(kind, channel, detail)
 
         try:
             if message.is_cc():
