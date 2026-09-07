@@ -20,11 +20,9 @@
           {
             "group": "OTHERS",
             "instruments": [
-              "guitar",
-              "piano",
-              "strings",
-              "phrase1",
-              "phrase2"
+              "chord1",
+              "chord2",
+              "pad"
             ]
           }
         ]
@@ -48,17 +46,15 @@
           {
             "group": "OTHERS",
             "instruments": [
-              "piano",
-              "guitar",
-              "strings",
-              "brass1",
-              "brass2"
+              "chord1",
+              "chord2",
+              "pad"
             ]
           }
         ]
       },
       {
-        "id": "Chicago12bae",
+        "id": "Chicago12bar",
         "name": "Chicago 12Bar",
         "instrument_groups": [
           {
@@ -76,11 +72,9 @@
           {
             "group": "OTHERS",
             "instruments": [
-              "piano",
-              "guitar",
-              "strings",
-              "brass1",
-              "brass2"
+              "chord1",
+              "chord2",
+              "phrase1"
             ]
           }
         ]
@@ -104,10 +98,9 @@
           {
             "group": "OTHERS",
             "instruments": [
-              "piano",
-              "guitar",
-              "organ",
-              "harmonica"
+              "chord1",
+              "chord2",
+              "phrase1"
             ]
           }
         ]
@@ -131,10 +124,11 @@
           {
             "group": "OTHERS",
             "instruments": [
-              "piano",
-              "guitar",
-              "organ",
-              "brass"
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
             ]
           }
         ]
@@ -158,10 +152,63 @@
           {
             "group": "OTHERS",
             "instruments": [
-              "guitar",
-              "piano",
-              "trombone",
-              "brass"
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "MooreBlues",
+        "name": "Moore Blues",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "WonderShuffle",
+        "name": "Wonder Shuffle",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad"
             ]
           }
         ]

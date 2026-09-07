@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -108,20 +109,27 @@ METRONOME_TEMPO_MIN, METRONOME_TEMPO_MAX = 10, 160
 MODE_METRO_3_4, MODE_METRO_4_4, MODE_ARRANGER = 0, 1, 2
 
 
+_SECTION_NAME_RE = re.compile(r"^(main|fill|intro|ending)([A-Z]*)$")
+
+
 def _format_section_label(pattern_id: str) -> str:
-    """"main_a" -> "MAIN A", "fill_aa" -> "FILL IN AA", "intro_b" -> "INTRO B",
-    "ending_c" -> "ENDING C" -- convention de nommage des patterns (voir
-    docs/specs/spec_bibliotheque_styles.md)."""
+    """"mainA" -> "MAIN A", "fillAA" -> "FILL IN AA", "introB" -> "INTRO B",
+    "endingC" -> "ENDING C", "intro"/"ending" (sans suffixe) -> "INTRO"/
+    "ENDING" -- convention de nommage camelCase de cadenza_core (StyParser),
+    pas l'ancienne convention "main_a" a underscore de l'ancien workflow
+    manuel (retire du depot, voir decisions.md) -- corrige apres avoir
+    trouve que cette fonction ne reconnaissait plus aucun nom de section
+    reel depuis l'integration de cadenza_core (elle faisait un split("_")
+    sur des chaines qui n'en contiennent plus)."""
     if not pattern_id:
         return ""
-    parts = pattern_id.split("_")
-    kind = parts[0]
-    rest = "".join(parts[1:]).upper()
-    labels = {"main": "MAIN", "fill": "FILL IN", "intro": "INTRO", "ending": "ENDING"}
-    prefix = labels.get(kind)
-    if prefix is None:
+    match = _SECTION_NAME_RE.match(pattern_id)
+    if not match:
         return pattern_id.upper()
-    return f"{prefix} {rest}".strip()
+    kind, suffix = match.group(1), match.group(2)
+    labels = {"main": "MAIN", "fill": "FILL IN", "intro": "INTRO", "ending": "ENDING"}
+    prefix = labels[kind]
+    return f"{prefix} {suffix}".strip()
 
 
 def _make_seven_segment(digits: int) -> SevenSegmentDisplay:

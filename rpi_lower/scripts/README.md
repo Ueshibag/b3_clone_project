@@ -2,6 +2,9 @@
 
 Scripts propres à ce Pi :
 
+- `deploy_lower.sh` — déploiement COMPLET (délègue à `deploy_ui.sh`) --
+  rôle équivalent à `rpi_upper/scripts/deploy_upper.sh`, à utiliser pour un
+  premier déploiement ou après un changement quelconque côté ce Pi.
 - `deploy_ui.sh` — synchronise `midi_arranger/ui/` vers le RPi5 #2,
   installe ses dépendances Python, et déploie `ar_lib.sh`/`runar.sh`/
   `stopar.sh` dans `/usr/local/bin` (sudo).

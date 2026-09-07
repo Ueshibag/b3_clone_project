@@ -41,7 +41,7 @@ SETBFREE_BIN="/opt/setBfree/bin/setBfree"
 # --- Arrangeur automatique (rpi_upper/midi_arranger/engine) -----------------
 # Déployé via rpi_upper/scripts/deploy_engine.sh -- adapter ces chemins si tu
 # changes l'emplacement de déploiement.
-ARRANGER_BIN="/home/pi/midi_arranger/engine/build/app/arranger_engine"
+ARRANGER_BIN="/home/pi/midi_arranger/engine/build/rpi5-release/app/arranger_engine"
 ARRANGER_STYLE_DIR="/home/pi/midi_arranger/styles/Chicago12bar"
 ARRANGER_LOWER_CHANNEL=1
 ARRANGER_UPPER_CHANNEL=0
@@ -76,7 +76,7 @@ ARRANGER_LOG_FILE="$B3_LOG_DIR/arranger_engine.log"
 # instruments simultanés) avant de valider une valeur définitive.
 FLUIDSYNTH_GAIN="1.5"
 FLUIDSYNTH_BIN="/usr/bin/fluidsynth"
-SOUNDFONT_PATH="/home/pi/soundfonts/GeneralUser-GS.sf2"
+SOUNDFONT_PATH="/home/pi/soundfonts/ColomboGMGS2.sf2"
 FLUIDSYNTH_MIDI_CLIENT_NAME="fluidsynth_arranger"  # passe a fluidsynth mais n'affecte pas le nom du port pw-link (voir FLUIDSYNTH_MIDI_IN_PATTERN plus bas)
 FLUIDSYNTH_LOG_FILE="$B3_LOG_DIR/fluidsynth.log"
 : > "$FLUIDSYNTH_LOG_FILE"
@@ -237,7 +237,18 @@ log "arranger_engine : OK (PID $ARRANGER_PID)"
 # FluidSynth : synthétiseur GM pour les instruments d'accompagnement générés
 # par l'arrangeur (basse/batterie/piano/guitare/cordes)
 # ---------------------------------------------------------------------------
+# -o synth.midi-bank-select=gs (mode par defaut de FluidSynth, mis ici de
+# maniere explicite) : ColomboGMGS2 (voir SOUNDFONT_PATH) organise ses
+# variations d'instruments UNIQUEMENT via Bank Select MSB, pas LSB --
+# confirme en listant ses presets (`fluidsynth ... puis inst 1`, 52 banques
+# distinctes, toutes indexees par MSB). Le mode xg essaye plus tot cette
+# session (voir historique) supposait une soundfont organisee par LSB (le
+# cas du vrai XG Yamaha), mais AUCUNE soundfont compatible FluidSynth
+# trouvee ne l'est reellement -- FluidSynth ne combine jamais MSB+LSB (voir
+# issue upstream #1524, fermee "wontfix"). Valide a l'oreille sur materiel :
+# mode xg + ColomboGMGS2 sonnait nettement moins bien que gs + ColomboGMGS2.
 /usr/bin/pw-jack "$FLUIDSYNTH_BIN" -a jack -m alsa_seq -o midi.alsa_seq.id="$FLUIDSYNTH_MIDI_CLIENT_NAME" \
+    -o synth.midi-bank-select=gs \
     -g "$FLUIDSYNTH_GAIN" \
     -is "$SOUNDFONT_PATH" >> "$FLUIDSYNTH_LOG_FILE" 2>&1 &
 FLUIDSYNTH_PID=$!

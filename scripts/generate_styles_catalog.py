@@ -2,8 +2,8 @@
 """
 scripts/generate_styles_catalog.py
 
-Scanne rpi_upper/midi_arranger/styles/*/style.json et produit un catalogue
-JSON consolidé pour le dashboard
+Scanne rpi_upper/midi_arranger/styles/*/ et produit un catalogue JSON
+consolidé pour le dashboard
 (rpi_lower/midi_arranger/ui/src/dashboard_ui/styles_catalog.json) -- à
 relancer à chaque ajout/modification de style, avant de déployer
 rpi_lower/midi_arranger/ui/ vers le RPi5 #2 (voir
@@ -14,44 +14,104 @@ Les deux Raspberry Pi n'ayant pas de disque partagé, c'est ce fichier --
 pas une requête OSC synchrone, peu naturelle avec ce protocole -- qui
 transmet au dashboard la liste réelle des familles/styles/instruments.
 
-Un style sans le champ "family" dans son style.json est exclu du catalogue
-(avec un avertissement) plutôt que de planter : c'est le signal qu'il s'agit
-d'un style de test/démo pas encore rangé dans une famille pour le dashboard.
+TOUS les styles sont traités de la même façon (decision utilisateur --
+l'ancien pipeline manuel de conversion, retire du depot -- voir
+decisions.md pour l'historique, n'est plus lu du tout ici, meme pour les
+styles qui avaient un style.json ecrit a la main) :
+
+  - "instrument_groups" (DRUMS/BASS/OTHERS) derives automatiquement du
+    .sty via sty-to-cstyle (cadenza_core) : percussion (indicateur XG
+    fiable, voir Bank Select) -> DRUMS ; nom de partie contenant "bass"
+    (etiquette CASM) -> BASS ; sinon -> OTHERS. Voir decisions.md pour la
+    validation de cette regle (13/13 sur les styles deja construits avant
+    ce changement).
+  - "id"/"name" : le nom du DOSSIER par defaut (ex. "BarryDisco"), sauf
+    surcharge via un style_meta.json optionnel dans le dossier du style
+    ({"name": "...", "family": "...", "genre": "..."}).
+  - "family" : lue depuis ce meme style_meta.json, sinon "Non classé" --
+    INCLUS dans le catalogue quand meme (jamais exclu faute de
+    classification).
+
+style.json (s'il en reste un dans un dossier de style, laisse par
+l'ancien pipeline manuel) n'est plus lu par ce script -- un .sty reste
+necessaire dans chaque dossier de style pour que ce dernier soit
+catalogue.
 """
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
+import tempfile
 from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 STYLES_DIR = ROOT / "rpi_upper" / "midi_arranger" / "styles"
 OUTPUT_PATH = ROOT / "rpi_lower" / "midi_arranger" / "ui" / "src" / "dashboard_ui" / "styles_catalog.json"
+ENGINE_DIR = ROOT / "rpi_upper" / "midi_arranger" / "engine"
 
 # Le dashboard n'affiche que 3 boutons de controle, quelle que soit la
-# richesse reelle de l'accompagnement (ex. BluesRock, 8 canaux) -- chaque
-# instrument de style.json doit declarer a quel groupe il appartient via
-# "dashboard_group" (voir docs/midi_arranger/spec_bibliotheque_styles.md).
-# Un groupe sans aucun instrument n'apparait pas dans le catalogue (ex. un
-# style tout percussif n'aurait pas de bouton BASS).
+# richesse reelle de l'accompagnement (ex. BluesRock, 8 canaux) -- decision
+# actee dans decisions.md.
 GROUP_ORDER = ["drums", "bass", "others"]
 GROUP_LABELS = {"drums": "DRUMS", "bass": "BASS", "others": "OTHERS"}
 
+UNSORTED_FAMILY = "Non classé"
 
-def build_instrument_groups(instruments_data: dict, style_id: str) -> list[dict]:
+
+def find_sty_to_cstyle_binary() -> Path | None:
+    """Cherche le binaire sty-to-cstyle deja compile (voir
+    third_party/cadenza_core/CMakeLists.txt) dans les emplacements de
+    build habituels de ce projet -- pas construit automatiquement ici
+    (compiler depuis Python serait lent a chaque lancement du catalogue),
+    l'utilisateur doit l'avoir deja fait une fois via :
+      cmake --build <dossier_build> --target sty-to-cstyle"""
+    candidates = list(ENGINE_DIR.glob("build/*/third_party/cadenza_core/sty-to-cstyle"))
+    return candidates[0] if candidates else None
+
+
+def find_sty_file(style_dir: Path) -> Path | None:
+    matches = list(style_dir.glob("*.sty")) + list(style_dir.glob("*.STY"))
+    return matches[0] if matches else None
+
+
+def derive_instrument_groups_from_sty(sty_path: Path, sty_to_cstyle_bin: Path) -> list[dict]:
+    """Convertit le .sty via sty-to-cstyle puis derive dashboard_group par
+    partie -- voir docstring du module pour la regle exacte. Leve
+    RuntimeError si la conversion echoue (fichier .sty corrompu/non
+    reconnu -- voir IMPLEMENTED.md, ~98% de conversion propre, pas 100%)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        cstyle_path = Path(tmp) / "out.cstyle"
+        result = subprocess.run(
+            [str(sty_to_cstyle_bin), str(sty_path), str(cstyle_path)],
+            capture_output=True, text=True, timeout=30,
+        )
+        if result.returncode != 0 or not cstyle_path.exists():
+            raise RuntimeError(f"sty-to-cstyle a échoué sur {sty_path}: {result.stdout}{result.stderr}")
+        data = json.loads(cstyle_path.read_text(encoding="utf-8"))
+
+    # Toutes les sections partagent le meme ensemble de parties (memes
+    # canaux/roles) -- une seule suffit pour deriver les groupes.
+    sections = data.get("sections", {})
+    if not sections:
+        return []
+    first_section = next(iter(sections.values()))
+
     groups: dict[str, list[str]] = {g: [] for g in GROUP_ORDER}
-    for instrument_name, cfg in instruments_data.items():
-        group = cfg.get("dashboard_group")
-        if group not in GROUP_ORDER:
-            print(
-                f"AVERTISSEMENT: {style_id}/{instrument_name} n'a pas de "
-                f"\"dashboard_group\" valide (reçu: {group!r}) -- classé dans "
-                f"\"others\" par défaut. Ajouter ce champ dans style.json.",
-                file=sys.stderr,
-            )
+    seen_names: set[str] = set()
+    for part in first_section.get("parts", []):
+        name = part.get("name", "")
+        if name in seen_names:
+            continue
+        seen_names.add(name)
+        if part.get("percussion"):
+            group = "drums"
+        elif "bass" in name.lower():
+            group = "bass"
+        else:
             group = "others"
-        groups[group].append(instrument_name)
+        groups[group].append(name)
 
     return [
         {"group": GROUP_LABELS[g], "instruments": groups[g]}
@@ -65,28 +125,51 @@ def main() -> int:
         return 1
 
     families: dict[str, list[dict]] = defaultdict(list)
-    skipped: list[str] = []
+    sty_to_cstyle_bin = find_sty_to_cstyle_binary()
 
     for style_dir in sorted(STYLES_DIR.iterdir()):
-        style_json_path = style_dir / "style.json"
-        if not style_dir.is_dir() or not style_json_path.exists():
+        if not style_dir.is_dir():
             continue
+
+        sty_path = find_sty_file(style_dir)
+        if sty_path is None:
+            print(
+                f"AVERTISSEMENT: {style_dir.name} n'a pas de fichier .sty -- ignoré. "
+                f"Remettre le .sty d'origine dans ce dossier pour le récupérer.",
+                file=sys.stderr,
+            )
+            continue
+
+        if sty_to_cstyle_bin is None:
+            print(
+                "ERREUR: sty-to-cstyle introuvable (necessaire pour cataloguer "
+                f"{style_dir.name}). Le compiler d'abord :\n"
+                "  cmake --build rpi_upper/midi_arranger/engine/build/<preset> "
+                "--target sty-to-cstyle",
+                file=sys.stderr,
+            )
+            return 1
 
         try:
-            data = json.loads(style_json_path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as e:
-            print(f"AVERTISSEMENT: {style_json_path} JSON invalide ({e}), ignoré", file=sys.stderr)
+            instrument_groups = derive_instrument_groups_from_sty(sty_path, sty_to_cstyle_bin)
+        except (RuntimeError, json.JSONDecodeError, subprocess.TimeoutExpired) as e:
+            print(f"AVERTISSEMENT: {style_dir.name} ({sty_path.name}) : {e} -- ignoré", file=sys.stderr)
             continue
 
-        family = data.get("family", "").strip()
-        if not family:
-            skipped.append(style_dir.name)
-            continue
+        meta_path = style_dir / "style_meta.json"
+        name = style_dir.name
+        family = UNSORTED_FAMILY
+        if meta_path.exists():
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                name = meta.get("name", "").strip() or name
+                family = meta.get("family", "").strip() or UNSORTED_FAMILY
+            except json.JSONDecodeError as e:
+                print(f"AVERTISSEMENT: {meta_path} JSON invalide ({e}), valeurs par défaut utilisées", file=sys.stderr)
 
-        instrument_groups = build_instrument_groups(data.get("instruments", {}), data.get("id", style_dir.name))
         families[family].append({
-            "id": data["id"],
-            "name": data["name"],
+            "id": style_dir.name,
+            "name": name,
             "instrument_groups": instrument_groups,
         })
 
@@ -97,8 +180,6 @@ def main() -> int:
     total_styles = sum(len(v) for v in families.values())
     print(f"Catalogue écrit : {OUTPUT_PATH}")
     print(f"  {total_styles} style(s), {len(families)} famille(s)")
-    if skipped:
-        print(f"  Ignorés (pas de champ \"family\") : {', '.join(skipped)}", file=sys.stderr)
 
     return 0
 

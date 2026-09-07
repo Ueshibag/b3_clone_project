@@ -17,6 +17,18 @@ source "$SCRIPT_DIR/ar_lib.sh"
 UI_DIR="$HOME/midi_arranger/ui"
 DASHBOARD_PYTHON="$UI_DIR/.venv/bin/python"
 
+# IP du RPi upper (moteur) sur le LIEN ETHERNET DIRECT entre les deux Pi
+# (PAS l'IP WiFi/LAN utilisee pour SSH -- voir --help de dashboard_ui.main
+# et le commentaire equivalent de ARRANGER_STATUS_HOST dans
+# rpi_upper/scripts/runb3.sh, qui documente deja l'IP du Pi lower sur ce
+# meme lien). Sans cet argument, dashboard_ui.main utilisait son defaut
+# 127.0.0.1 -- le dashboard s'envoyait alors ses propres commandes a
+# lui-meme, qui n'arrivaient jamais au moteur (bug reel trouve sur
+# materiel : START ne faisait absolument rien, silencieusement, aucune
+# commande jamais recue cote moteur malgre un systeme par ailleurs
+# correctement configure).
+ENGINE_HOST="192.168.10.105"
+
 log "=== runar: startup ==="
 
 if [ ! -x "$DASHBOARD_PYTHON" ]; then
@@ -36,7 +48,7 @@ if pgrep -f "dashboard_ui.main" >/dev/null 2>&1; then
 fi
 
 cd "$UI_DIR"
-"$DASHBOARD_PYTHON" -m dashboard_ui.main >> "$AR_LOG_FILE" 2>&1 &
+"$DASHBOARD_PYTHON" -m dashboard_ui.main --engine-host "$ENGINE_HOST" >> "$AR_LOG_FILE" 2>&1 &
 DASHBOARD_PID=$!
 
 wait_for_condition "Python dashboard (PID $DASHBOARD_PID)" 25 0.2 process_alive "$DASHBOARD_PID" || {

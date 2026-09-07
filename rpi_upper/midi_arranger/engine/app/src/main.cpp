@@ -2,37 +2,46 @@
 // setBfree). Assemble les modules de engine/libs/ en une boucle temps réel
 // unique :
 //
-//   MIDI in (clavier inférieur) --> chord_detector
-//                                        |
+//   MIDI in (clavier inférieur) --> chord_detector --> chord_bridge
+//                                        |          (cadenza::midi::Chord)
 //   OSC in (dashboard) --> [état partagé, protégé par mutex]
 //                                        |
-//              transport_fsm --> pattern_sequencer --> humanize_engine
+//                              style_orchestrator (cadenza_core :
+//                                StyParser / PatternTransposer / RuntimePlayback)
 //                                        |         (mutuellement exclusif)
 //                                        |                    |
-//                                        +------> audio_bridge <---- metronome
-//                                                       |
-//                                                   MIDI out
+//                                        +------> MIDI out <---- metronome
+//
+// Détection d'accord (chord_detector) inchangée depuis avant l'intégration
+// de cadenza_core -- déjà testée/validée (corpus de 288 cas, conciliation
+// double-clavier, mode sustain), seul le RENDU du pattern (transposition/
+// voicing/séquencement de sections) utilise cadenza_core désormais, via
+// notre propre style_orchestrator (StyleEngine de Cadenza n'est pas
+// portable tel quel, couplé à leur AudioEngine/JUCE -- voir
+// libs/style_orchestrator et third_party/cadenza_core/README.md). Voir
+// docs/midi_arranger/decisions.md pour le choix et la portée de cette
+// intégration.
 //
 // Arrangeur et métronome sont mutuellement exclusifs (voir docs/specs/) :
 // démarrer l'un coupe l'autre net (pas d'ending gracieux), à la prochaine
 // mesure, au même tempo -- voir la logique de bascule dans la boucle
 // principale.
 //
-// Changement de style à chaud (SelectStyleCommand) : style/sequencer/
-// transport sont détenus par des unique_ptr, reconstruits ensemble et
+// Changement de style à chaud (SelectStyleCommand) : style/orchestrator
+// sont détenus par des unique_ptr/shared_ptr, reconstruits ensemble et
 // échangés atomiquement sous shared.mutex -- jamais mutés en place, pour
 // éviter toute référence pendante. La boucle temps réel tient ce même
 // mutex chaque fois qu'elle déréférence ces pointeurs (pas seulement pour
 // les champs de SharedState), afin qu'aucune des deux threads ne puisse
 // lire un objet en cours de remplacement par l'autre.
 //
-// Simplification assumée, préexistante à cet incrément : `scheduler` et
-// `port` eux-mêmes ne sont pas protégés par ce mutex (appelés depuis les
-// deux threads sans verrou dédié) -- à durcir si ça devient un problème
-// observable, hors périmètre de cet incrément.
+// Simplification assumée, préexistante à cet incrément : `port` lui-même
+// n'est pas protégé par ce mutex (appelé depuis les deux threads sans
+// verrou dédié) -- à durcir si ça devient un problème observable, hors
+// périmètre de cet incrément.
 //
 // Usage :
-//   arranger_engine --style <dossier_style> --upper-channel <canal> [--osc-port 9000]
+//   arranger_engine --style <dossier_contenant_un_.sty> --upper-channel <canal> [--osc-port 9000]
 //                    [--lower-channel 1] [--status-host <ip>] [--status-port 9001]
 #include <algorithm>
 #include <atomic>
@@ -49,21 +58,18 @@
 #include <type_traits>
 #include <variant>
 
-#include "audio_bridge/instrument_setup.hpp"
-#include "audio_bridge/realtime_note_scheduler.hpp"
 #include "chord_detector/chord_analyzer.hpp"
 #include "chord_detector/dual_keyboard.hpp"
 #include "chord_detector/note_hold_tracker.hpp"
-#include "humanize_engine/humanize_engine.hpp"
 #include "metronome/bar_timing.hpp"
 #include "metronome/metronome.hpp"
 #include "midi_io/alsa_sequencer_port.hpp"
 #include "midi_io/input_dispatch.hpp"
 #include "osc_control/osc_server.hpp"
 #include "osc_control/osc_status_sender.hpp"
-#include "pattern_sequencer/pattern_sequencer.hpp"
-#include "style_library/style_loader.hpp"
-#include "transport_fsm/transport_fsm.hpp"
+#include "style_orchestrator/chord_bridge.hpp"
+#include "style_orchestrator/style_orchestrator.hpp"
+#include "Arranger/StyParser.h"
 
 using namespace arranger;
 using Clock = std::chrono::steady_clock;
@@ -119,18 +125,6 @@ Config parse_args(int argc, char** argv) {
     return cfg;
 }
 
-// Extrait le nombre de temps par mesure depuis "4/4", "3/4"... (le
-// numérateur seul nous intéresse ici, pas la valeur de la noire).
-int beats_from_time_signature(const std::string& time_signature) {
-    auto slash = time_signature.find('/');
-    if (slash == std::string::npos) return 4;  // repli raisonnable
-    try {
-        return std::stoi(time_signature.substr(0, slash));
-    } catch (const std::exception&) {
-        return 4;
-    }
-}
-
 enum class PlaybackMode { Idle, Arranger, Metronome };
 
 // État partagé entre le thread OSC (liblo) et la boucle temps réel
@@ -138,7 +132,7 @@ enum class PlaybackMode { Idle, Arranger, Metronome };
 // structure lock-free) car les commandes utilisateur sont rares comparées
 // au taux de rafraîchissement de la boucle temps réel.
 //
-// style/sequencer/transport vivent ici (pas en variables locales de main())
+// style/orchestrator vivent ici (pas en variables locales de main())
 // precisement parce qu'ils doivent pouvoir etre remplaces ensemble, sous ce
 // meme mutex, depuis le thread OSC (SelectStyleCommand).
 struct SharedState {
@@ -154,24 +148,102 @@ struct SharedState {
     std::optional<PlaybackMode> pending_switch_target;
     double pending_switch_tempo = 0.0;
 
-    // Référence temporelle nécessaire pour calculer le prochain début de
-    // mesure de l'arrangeur (mis à jour à chaque rendu de pattern).
-    Clock::time_point current_pattern_loop_start;
-
-    std::unique_ptr<style_library::Style> style;
-    std::unique_ptr<pattern_sequencer::PatternSequencer> sequencer;
-    std::unique_ptr<transport_fsm::TransportFSM> transport;
+    std::shared_ptr<const cadenza::arranger::Style> style;
+    std::unique_ptr<style_orchestrator::StyleOrchestrator> orchestrator;
 };
+
+// Trouve la premiere section dont le nom commence par `prefix` (insensible
+// a la casse) -- utilise pour retrouver les sections Ending/Fill/Break
+// d'un style sans connaitre leur nom exact (convention Yamaha : "endingA",
+// "fillAB", "fillBA", "break"...). nullptr si aucune ne correspond (~2%
+// des styles de la bibliotheque de test de l'auteur de cadenza_core
+// n'ont pas toutes les sections attendues -- voir IMPLEMENTED.md).
+const cadenza::arranger::Section* find_section_by_prefix(
+    const cadenza::arranger::Style& style, const std::string& prefix) {
+    auto to_lower = [](std::string s) {
+        std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return std::tolower(c); });
+        return s;
+    };
+    const std::string lower_prefix = to_lower(prefix);
+    for (const auto& section : style.sections) {
+        if (to_lower(section.name).rfind(lower_prefix, 0) == 0) return &section;
+    }
+    return nullptr;
+}
+
+// Cherche un fill lie a la section actuelle (convention Yamaha "fillXY" --
+// transition section X vers Y, ex. "fillBA" pour un fill menant de B vers
+// A) : essaie d'abord "fill" + derniere lettre de la section courante
+// (ex. "fillB..." si on est sur "mainB"), sinon retombe sur le premier
+// "fill*" disponible plutot que de ne rien jouer du tout.
+const cadenza::arranger::Section* find_fill_section(
+    const cadenza::arranger::Style& style, const std::string& current_section_name) {
+    if (!current_section_name.empty()) {
+        const std::string preferred = "fill" + std::string(1, current_section_name.back());
+        if (const auto* sec = find_section_by_prefix(style, preferred)) return sec;
+    }
+    return find_section_by_prefix(style, "fill");
+}
 
 }  // namespace
 
+// Trouve le premier fichier .sty/.STY dans un dossier de style (convention
+// "un dossier par style", voir rpi_upper/midi_arranger/styles/) -- le
+// dossier peut aussi contenir d'anciens fichiers intermediaires (sortie.csv,
+// full.mid...) laisses par l'ancien workflow de conversion manuel, retire
+// du depot (voir decisions.md pour l'historique) ; on ne s'interesse qu'au
+// .sty lui-meme, plus jamais aux fichiers intermediaires depuis
+// l'integration de cadenza_core (StyParser lit directement le .sty).
+std::filesystem::path find_sty_file(const std::filesystem::path& style_dir) {
+    for (const auto& entry : std::filesystem::directory_iterator(style_dir)) {
+        if (!entry.is_regular_file()) continue;
+        auto ext = entry.path().extension().string();
+        std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return std::tolower(c); });
+        if (ext == ".sty") return entry.path();
+    }
+    throw std::runtime_error("Aucun fichier .sty trouvé dans " + style_dir.string());
+}
+
+// Charge un style directement depuis son .sty (StyParser, cadenza_core) --
+// remplace l'ancien style_library::StyleLoader::load_from_directory. Lance
+// std::runtime_error si le parsing echoue (StyParser lui-meme ne lance
+// jamais -- voir StyParseResult::ok/error -- convertit ici en exception
+// pour rester coherent avec le reste de ce fichier, qui traite tout
+// echec de chargement par exception). id/name pris du nom du DOSSIER
+// (convention "un dossier par style" deja en place, ex. "BarryDisco"),
+// pas de la valeur par defaut generique de StyParser ("Imported Style")
+// -- constate en testant : sans cette option, le nom affiche ne
+// reflete jamais l'identite reelle du style.
+std::shared_ptr<cadenza::arranger::Style> load_style_from_directory(const std::filesystem::path& style_dir) {
+    const auto sty_path = find_sty_file(style_dir);
+    cadenza::arranger::StyParseOptions options;
+    options.overrideId = style_dir.filename().string();
+    options.overrideName = style_dir.filename().string();
+    auto result = cadenza::arranger::parseStyFile(sty_path.string(), options);
+    if (!result.ok) {
+        throw std::runtime_error("Échec du chargement de " + sty_path.string() + ": " + result.error);
+    }
+    return std::make_shared<cadenza::arranger::Style>(std::move(result.style));
+}
+
 int main(int argc, char** argv) {
+    // Sortie non bufferisee : sans ca, std::cout/cerr redige vers un
+    // FICHIER (comme le fait runb3.sh, `>> "$ARRANGER_LOG_FILE" 2>&1`) sont
+    // bufferises en bloc par la libc (pas ligne par ligne comme sur un vrai
+    // terminal) -- rien n'apparait dans le fichier de log tant que le
+    // tampon ne s'est pas rempli ou que le process ne s'arrete pas. Trouve
+    // en essayant de diagnostiquer un probleme reel sur materiel : le log
+    // etait systematiquement vide alors que le moteur tournait et
+    // repondait correctement aux commandes OSC.
+    std::cout.setf(std::ios::unitbuf);
+    std::cerr.setf(std::ios::unitbuf);
+
     Config config;
     try {
         config = parse_args(argc, argv);
     } catch (const std::exception& e) {
         std::cerr << "Erreur: " << e.what() << "\n";
-        std::cerr << "Usage: arranger_engine --style <dossier> --upper-channel <canal> "
+        std::cerr << "Usage: arranger_engine --style <dossier_contenant_un_.sty> --upper-channel <canal> "
                      "[--osc-port 9000] [--lower-channel 1] [--status-host <ip>] [--status-port 9001] "
                      "[--metronome-accent-note 56] [--metronome-regular-note 37]\n";
         return 1;
@@ -187,10 +259,9 @@ int main(int argc, char** argv) {
             std::filesystem::path(config.style_dir).parent_path();
 
         SharedState shared;
-        shared.style = std::make_unique<style_library::Style>(
-            style_library::StyleLoader::load_from_directory(config.style_dir));
+        shared.style = load_style_from_directory(config.style_dir);
         std::cout << "Style chargé: " << shared.style->name << " (" << shared.style->id << ")\n";
-        shared.arranger_tempo_bpm = shared.style->tempo_range.default_bpm;
+        shared.arranger_tempo_bpm = shared.style->defaultTempo;
 
         // --- MIDI temps réel (nécessite un vrai sous-système ALSA -- voir
         // AlsaSequencerPort pour la stratégie de validation manuelle).
@@ -200,20 +271,38 @@ int main(int argc, char** argv) {
         // l'un OU l'autre clavier selon la partition (main gauche en
         // accords/main droite en melodie, ou l'inverse avec basse a gauche)
         // -- voir chord_detector::reconcile_chord pour la conciliation.
+        // Detection d'accord INCHANGEE (deja testee/validee -- corpus de
+        // 288 cas, conciliation double-clavier, mode sustain) -- seule la
+        // partie "rendu du pattern" beneficie de cadenza_core, voir
+        // decisions.md et style_orchestrator/chord_bridge.hpp pour la
+        // conversion vers cadenza::midi::Chord.
         chord_detector::NoteHoldTracker lower_chord_tracker(
             chord_detector::ChordAnalyzer(chord_detector::ChordTemplateLibrary::built_in_default()));
         chord_detector::NoteHoldTracker upper_chord_tracker(
             chord_detector::ChordAnalyzer(chord_detector::ChordTemplateLibrary::built_in_default()));
 
-        shared.sequencer = std::make_unique<pattern_sequencer::PatternSequencer>(*shared.style);
-        shared.transport = std::make_unique<transport_fsm::TransportFSM>(*shared.style);
-        humanize_engine::HumanizeEngine humanizer;
-        audio_bridge::RealtimeNoteScheduler scheduler(port);
+        shared.orchestrator = std::make_unique<style_orchestrator::StyleOrchestrator>(port);
         metronome::Metronome metronome_engine(metronome::Metronome::kDefaultTempoBpm,
                                                config.metronome_accent_note, config.metronome_regular_note);
         osc_control::OscStatusSender status_sender(config.status_host, config.status_port);
 
-        audio_bridge::configure_instruments(*shared.style, port);
+        // Desactive AVANT set_style() : sans ca, l'orchestrateur ferait
+        // sonner le temps 1 de la premiere section immediatement au
+        // lancement du programme, avant meme un premier StartCommand --
+        // bug reel trouve en cablant cette integration, voir
+        // StyleOrchestrator::set_enabled/switch_to_section. set_style()
+        // envoie quand meme deja le Program Change/Bank Select/etc. de
+        // chaque partie (voir apply_section_channel_setup) -- remplace
+        // l'ancien audio_bridge::configure_instruments, plus besoin d'un
+        // appel separe.
+        shared.orchestrator->set_enabled(false);
+        shared.orchestrator->set_style(shared.style);
+        shared.orchestrator->set_on_section_changed(
+            [&status_sender](const std::string& name) { status_sender.send_transport_state(name); });
+        shared.orchestrator->set_on_stop_requested([&shared, &status_sender] {
+            shared.mode = PlaybackMode::Idle;
+            status_sender.send_transport_state("");  // eteint l'afficheur de section cote dashboard
+        });
 
         // --- Serveur OSC : traduit les commandes du dashboard en actions.
         // Le handler s'exécute sur le thread interne de liblo -- protégé par
@@ -236,25 +325,46 @@ int main(int argc, char** argv) {
                                 shared.pending_switch_target = PlaybackMode::Arranger;
                                 shared.pending_switch_tempo = metronome_engine.tempo_bpm();
                             } else if (shared.mode == PlaybackMode::Idle) {
-                                shared.transport->request_start();
+                                std::cout << "StartCommand recu (Idle -> Arranger)\n";
+                                shared.orchestrator->set_enabled(true);
                                 shared.mode = PlaybackMode::Arranger;
                             }
                             // Déjà en mode Arranger : rien à faire (StartCommand est déjà
-                            // un no-op dans transport_fsm si on joue déjà).
+                            // un no-op si on joue déjà -- StyleOrchestrator::set_enabled
+                            // sur un orchestrateur deja actif ne fait rien de plus).
                         } else if constexpr (std::is_same_v<T, osc_control::StopCommand>) {
-                            shared.transport->request_stop();  // arrêt gracieux normal (ending), inchangé
+                            // Arret gracieux : joue la section Ending une fois puis
+                            // s'arrete (return_to vide -- un one-shot sans retour
+                            // s'arrete tout seul, voir StyleOrchestrator::
+                            // handle_bar_boundary). Repli sur un arret immediat a la
+                            // prochaine mesure si le style n'a pas de section Ending
+                            // (StyParser peut produire un style incomplet -- voir
+                            // IMPLEMENTED.md, ~98% de conversion propre, pas 100%).
+                            if (const auto* ending = find_section_by_prefix(*shared.style, "ending")) {
+                                shared.orchestrator->request_section(ending->name, /*once=*/true, /*return_to=*/"");
+                            } else {
+                                shared.orchestrator->request_stop_at_bar_boundary();
+                            }
                         } else if constexpr (std::is_same_v<T, osc_control::FillCommand>) {
-                            shared.transport->request_fill();
+                            const std::string return_to = shared.orchestrator->current_section();
+                            if (const auto* fill = find_fill_section(*shared.style, return_to)) {
+                                shared.orchestrator->request_section(fill->name, /*once=*/true, return_to);
+                            }
+                            // Pas de section fill trouvee dans ce style : no-op.
                         } else if constexpr (std::is_same_v<T, osc_control::BreakCommand>) {
-                            shared.transport->request_break();
+                            const std::string return_to = shared.orchestrator->current_section();
+                            if (const auto* brk = find_section_by_prefix(*shared.style, "break")) {
+                                shared.orchestrator->request_section(brk->name, /*once=*/true, return_to);
+                            }
+                            // Pas de section break dans ce style : no-op.
                         } else if constexpr (std::is_same_v<T, osc_control::SetTempoCommand>) {
                             shared.arranger_tempo_bpm = cmd.bpm;
                         } else if constexpr (std::is_same_v<T, osc_control::ToggleInstrumentCommand>) {
-                            shared.sequencer->set_instrument_enabled(cmd.instrument_name, cmd.enabled);
+                            shared.orchestrator->set_instrument_enabled(cmd.instrument_name, cmd.enabled);
                         } else if constexpr (std::is_same_v<T, osc_control::SetInstrumentVolumeCommand>) {
-                            shared.sequencer->set_instrument_volume(cmd.instrument_name, cmd.volume);
+                            shared.orchestrator->set_instrument_volume(cmd.instrument_name, cmd.volume);
                         } else if constexpr (std::is_same_v<T, osc_control::SetMasterVolumeCommand>) {
-                            shared.sequencer->set_master_volume(cmd.volume);
+                            shared.orchestrator->set_master_volume(cmd.volume);
                         } else if constexpr (std::is_same_v<T, osc_control::SetChordSustainCommand>) {
                             lower_chord_tracker.set_sustain_mode(cmd.enabled);
                             upper_chord_tracker.set_sustain_mode(cmd.enabled);
@@ -264,26 +374,35 @@ int main(int argc, char** argv) {
                             } else {
                                 try {
                                     const std::filesystem::path new_style_path = styles_root / cmd.style_id;
-                                    auto new_style = std::make_unique<style_library::Style>(
-                                        style_library::StyleLoader::load_from_directory(new_style_path.string()));
-                                    auto new_sequencer = std::make_unique<pattern_sequencer::PatternSequencer>(*new_style);
-                                    auto new_transport = std::make_unique<transport_fsm::TransportFSM>(*new_style);
+                                    auto new_style = load_style_from_directory(new_style_path);
+                                    auto new_orchestrator =
+                                        std::make_unique<style_orchestrator::StyleOrchestrator>(port);
 
                                     // Coupe net l'arrangeur en cours si actif -- continuer a
-                                    // jouer l'ancien style avec le nouveau sequencer n'aurait
+                                    // jouer l'ancien style avec le nouvel orchestrateur n'aurait
                                     // pas de sens. Le metronome, lui, n'est pas concerne par
                                     // un changement de style : on ne le touche pas.
                                     if (shared.mode == PlaybackMode::Arranger) {
-                                        scheduler.all_notes_off();
+                                        shared.orchestrator->all_notes_off();
                                         shared.mode = PlaybackMode::Idle;
                                     }
+                                    // Desactive tant qu'on n'est pas revenu en mode Arranger --
+                                    // meme raison que le chargement initial, voir plus bas.
+                                    new_orchestrator->set_enabled(false);
+                                    new_orchestrator->set_style(new_style);
+                                    new_orchestrator->set_on_section_changed(
+                                        [&status_sender](const std::string& name) {
+                                            status_sender.send_transport_state(name);
+                                        });
+                                    new_orchestrator->set_on_stop_requested(
+                                        [&shared, &status_sender] {
+                                            shared.mode = PlaybackMode::Idle;
+                                            status_sender.send_transport_state("");
+                                        });
 
                                     shared.style = std::move(new_style);
-                                    shared.sequencer = std::move(new_sequencer);
-                                    shared.transport = std::move(new_transport);
-                                    shared.arranger_tempo_bpm = shared.style->tempo_range.default_bpm;
-
-                                    audio_bridge::configure_instruments(*shared.style, port);
+                                    shared.orchestrator = std::move(new_orchestrator);
+                                    shared.arranger_tempo_bpm = shared.style->defaultTempo;
 
                                     std::cout << "Style changé à chaud: " << shared.style->name
                                               << " (" << shared.style->id << ")\n";
@@ -294,13 +413,20 @@ int main(int argc, char** argv) {
                             }
                         } else if constexpr (std::is_same_v<T, osc_control::MetronomeStartCommand>) {
                             if (shared.mode == PlaybackMode::Arranger) {
-                                const int beats_per_bar = beats_from_time_signature(shared.style->time_signature);
-                                auto boundary = metronome::next_bar_boundary(
-                                    shared.current_pattern_loop_start, shared.arranger_tempo_bpm,
-                                    beats_per_bar, Clock::now());
+                                // Deduit de la position en ticks de l'orchestrateur
+                                // (voir StyleOrchestrator::ticks_until_next_bar), pas
+                                // d'une reference "debut de boucle" en temps reel --
+                                // ce concept n'existe plus depuis le passage au rendu
+                                // tick-par-tick (voir decisions.md).
+                                const double tempo_bpm = shared.arranger_tempo_bpm;
+                                const double ms_per_tick =
+                                    60000.0 / tempo_bpm / shared.style->ticksPerBeat;
+                                const auto boundary = Clock::now() + std::chrono::duration_cast<Clock::duration>(
+                                    std::chrono::duration<double, std::milli>(
+                                        shared.orchestrator->ticks_until_next_bar() * ms_per_tick));
                                 shared.pending_switch_time = boundary;
                                 shared.pending_switch_target = PlaybackMode::Metronome;
-                                shared.pending_switch_tempo = shared.arranger_tempo_bpm;
+                                shared.pending_switch_tempo = tempo_bpm;
                             } else if (shared.mode == PlaybackMode::Idle) {
                                 metronome_engine.start(Clock::now());
                                 // Channel Volume (CC7) forcé au maximum sur le
@@ -336,7 +462,15 @@ int main(int argc, char** argv) {
         std::cout << "Statut envoyé vers " << config.status_host << ":" << config.status_port << "\n";
         std::cout << "Prêt. En attente de /arrangeur/start ou /arrangeur/metronome/start...\n";
 
-        Clock::time_point next_loop_boundary = Clock::now();
+        // Accumulateur de ticks (temps reel ecoule -> ticks pour
+        // StyleOrchestrator::tick(), voir remplacement de l'ancien modele
+        // "rendu du motif entier a la limite de mesure" par un modele
+        // tick-par-tick, decisions.md). tick_accumulator porte les ticks
+        // fractionnaires d'un tour de boucle a l'autre (la troncature
+        // entiere seule perdrait du temps a chaque tour, un ecart
+        // cumulatif au tempo sur une session longue).
+        Clock::time_point last_tick_time = Clock::now();
+        double tick_accumulator = 0.0;
         int last_reported_beat = -1;  // pour n'envoyer le statut que si le temps change
         // Dernier symbole d'accord envoyé au dashboard -- sert à ne pas
         // spammer l'OSC à chaque tour de boucle (voir plus bas). Chaîne
@@ -396,6 +530,18 @@ int main(int argc, char** argv) {
                     status_sender.send_current_chord(chord_to_display);
                     last_sent_chord = chord_to_display;
                 }
+
+                // Alimente l'orchestrateur avec l'accord reconcilie -- meme
+                // logique que l'ancien pattern_sequencer::render(chord,
+                // chord_held) : accord par defaut (Do majeur) si rien n'est
+                // tenu (racine/batterie continuent quand meme, voir
+                // set_chord_held), sinon l'accord reellement detecte.
+                {
+                    std::lock_guard<std::mutex> lock(shared.mutex);
+                    const chord_detector::Chord chord = combined.chord.value_or(default_chord);
+                    shared.orchestrator->set_chord(style_orchestrator::to_cadenza_chord(chord));
+                    shared.orchestrator->set_chord_held(combined.held);
+                }
             }
 
             // 2. Bascule différée arrangeur<->métronome, si son heure est arrivée.
@@ -404,8 +550,8 @@ int main(int argc, char** argv) {
                 if (shared.pending_switch_time && now >= *shared.pending_switch_time) {
                     if (shared.mode == PlaybackMode::Arranger) {
                         // Coupe net (pas d'ending) et annule tout ce qui restait en
-                        // file pour l'arrangeur -- voir RealtimeNoteScheduler::all_notes_off.
-                        scheduler.all_notes_off();
+                        // file pour l'arrangeur.
+                        shared.orchestrator->all_notes_off();
                     } else if (shared.mode == PlaybackMode::Metronome) {
                         if (auto off = metronome_engine.stop()) port.send_output(*off);
                     }
@@ -422,9 +568,8 @@ int main(int argc, char** argv) {
                         shared.mode = PlaybackMode::Metronome;
                     } else {
                         shared.arranger_tempo_bpm = shared.pending_switch_tempo;
-                        shared.transport->request_start();
+                        shared.orchestrator->set_enabled(true);
                         shared.mode = PlaybackMode::Arranger;
-                        next_loop_boundary = *shared.pending_switch_time;  // rendu immédiat au prochain tour
                     }
 
                     shared.pending_switch_time.reset();
@@ -432,75 +577,49 @@ int main(int argc, char** argv) {
                 }
             }
 
-            // 3. Logique propre au mode actif -- tout le pipeline de rendu
-            // (pattern_id jusqu'a l'enqueue) reste sous verrou : style/
-            // sequencer/transport peuvent etre remplaces par le thread OSC
-            // (SelectStyleCommand) a tout instant, il ne faut jamais les
-            // dereferencer hors verrou.
+            // 3. Rendu tick-par-tick de l'arrangeur (remplace l'ancien modele
+            // "calculer le motif entier a la limite de mesure suivante",
+            // voir decisions.md pour l'integration de cadenza_core/
+            // style_orchestrator). L'accord courant est deja pousse a
+            // l'orchestrateur a l'etape 1 ci-dessus (a chaque tour) -- ici
+            // on avance juste son horloge du nombre de ticks reellement
+            // ecoules, ce qui suffit a declencher notes de motif,
+            // transitions de section et re-harmonisation immediate des
+            // notes tenues (voir StyleOrchestrator::tick).
             PlaybackMode mode_snapshot;
             {
                 std::lock_guard<std::mutex> lock(shared.mutex);
                 mode_snapshot = shared.mode;
             }
 
-            if (mode_snapshot == PlaybackMode::Arranger && now >= next_loop_boundary) {
+            if (mode_snapshot == PlaybackMode::Arranger) {
                 std::lock_guard<std::mutex> lock(shared.mutex);
-                // Une bascule a pu survenir entre le snapshot ci-dessus et
-                // ici (rare vu la frequence de boucle) -- on ne re-agit que
-                // si on est toujours effectivement en mode Arranger.
+                // Meme garde que l'ancien code : une bascule a pu survenir
+                // entre le snapshot ci-dessus et ici.
                 if (shared.mode == PlaybackMode::Arranger) {
-                    const std::string pattern_id = shared.transport->advance_to_next_pattern();
                     const double tempo_bpm = shared.arranger_tempo_bpm;
+                    const double elapsed_ms =
+                        std::chrono::duration<double, std::milli>(now - last_tick_time).count();
+                    last_tick_time = now;
 
-                    if (!pattern_id.empty()) {
-                        const style_library::Pattern& pattern = shared.style->pattern(pattern_id);
-                        auto combined = chord_detector::reconcile_chord(
-                            lower_chord_tracker.current_chord(), lower_chord_tracker.is_chord_held(),
-                            lower_chord_tracker.last_confirmed_at(),
-                            upper_chord_tracker.current_chord(), upper_chord_tracker.is_chord_held(),
-                            upper_chord_tracker.last_confirmed_at());
-                        const chord_detector::Chord chord = combined.chord.value_or(default_chord);
-                        const bool chord_held = combined.held;
+                    const double ticks_per_ms = (shared.style->ticksPerBeat * tempo_bpm) / 60000.0;
+                    tick_accumulator += elapsed_ms * ticks_per_ms;
+                    const int whole_ticks = static_cast<int>(tick_accumulator);
+                    tick_accumulator -= whole_ticks;
 
-                        auto rendered = shared.sequencer->render(pattern_id, tempo_bpm, chord, chord_held);
-
-                        std::map<std::string, style_library::HumanizeParams> humanize_params;
-                        for (const auto& track : pattern.tracks) {
-                            humanize_params[track.instrument_name] = track.roles.humanize;
-                        }
-                        auto humanized = humanizer.humanize(rendered, humanize_params);
-
-                        scheduler.enqueue_render(humanized, now);
-                        shared.current_pattern_loop_start = now;
-
-                        status_sender.send_transport_state(pattern_id);
-                        status_sender.send_tempo(tempo_bpm);
-
-                        const double ms_per_tick = 60000.0 / tempo_bpm / pattern.ticks_per_quarter_note;
-                        next_loop_boundary =
-                            now + std::chrono::duration_cast<Clock::duration>(
-                                      std::chrono::duration<double, std::milli>(pattern.length_ticks * ms_per_tick));
-                    } else {
-                        // Plus rien a jouer (Ending termine) -- repasser a Idle,
-                        // sinon l'etape 4 ci-dessous continuerait a calculer un
-                        // temps courant a partir d'une reference figee, qui
-                        // boucle indefiniment par calcul modulo (LEDs de battement
-                        // qui ne s'arretent jamais cote dashboard).
-                        if (shared.transport->is_stopped()) {
-                            status_sender.send_transport_state("");  // eteint l'afficheur de section cote dashboard
-                            shared.mode = PlaybackMode::Idle;
-                        }
-                        next_loop_boundary = now + std::chrono::milliseconds(50);
-                    }
+                    if (whole_ticks > 0) shared.orchestrator->tick(whole_ticks);
+                    status_sender.send_tempo(tempo_bpm);
                 }
             } else if (mode_snapshot == PlaybackMode::Metronome) {
                 // Le potentiomètre MASTER (ARRANGER-VOLUME, dashboard) ne
-                // pilotait jusqu'ici que PatternSequencer::master_volume_,
+                // pilotait jusqu'ici que le volume maître de l'arrangeur
+                // (StyleOrchestrator::master_volume_, PatternSequencer::
+                // master_volume_ avant l'integration de cadenza_core),
                 // lequel n'affecte QUE les pistes de l'arrangeur (basse/
-                // batterie/piano/guitare/cordes) -- voir
-                // PatternSequencer::render(). Le métronome est une classe
+                // batterie/piano/guitare/cordes). Le métronome est une classe
                 // volontairement indépendante (voir metronome.hpp : "cette
-                // classe ne connaît rien de transport_fsm/pattern_sequencer"),
+                // classe ne connaît rien de style_orchestrator/l'ancien
+                // transport_fsm/pattern_sequencer"),
                 // ses clics étaient donc envoyés à vélocité FIXE
                 // (Metronome::kAccentNote/kRegularNote), insensibles à ce
                 // potentiomètre -- même au maximum, le métronome restait à
@@ -514,7 +633,7 @@ int main(int argc, char** argv) {
                 double master_volume;
                 {
                     std::lock_guard<std::mutex> lock(shared.mutex);
-                    master_volume = shared.sequencer->master_volume();
+                    master_volume = shared.orchestrator->master_volume();
                 }
                 for (auto click : metronome_engine.tick(now)) {
                     if (click.is_note_on) {
@@ -523,6 +642,16 @@ int main(int argc, char** argv) {
                     }
                     port.send_output(click);
                 }
+            } else {
+                // Idle (ou Arranger juste quitte sur cette meme iteration,
+                // voir mode_snapshot potentiellement perime) : garde
+                // l'horloge de ticks synchronisee sur le temps reel plutot
+                // que de la laisser deriver -- sinon un long passage hors
+                // Arranger produirait un enorme bond de ticks (rattrapage
+                // brutal, motif entier joue d'un coup) au prochain retour
+                // en mode Arranger.
+                last_tick_time = now;
+                tick_accumulator = 0.0;
             }
 
             // 4. Suivi du temps courant dans la mesure (pilote les 4 LEDs du
@@ -540,16 +669,17 @@ int main(int argc, char** argv) {
             }
 
             if (mode_for_beat == PlaybackMode::Arranger) {
-                Clock::time_point loop_start;
-                double tempo_bpm;
-                int beats_per_bar;
+                // Deduit directement de la position en ticks de
+                // l'orchestrateur (voir StyleOrchestrator::current_beat_in_bar)
+                // -- plus precis que l'ancien calcul par reference temps
+                // reel (metronome::current_beat_index), puisque c'est
+                // exactement la meme position que celle utilisee pour le
+                // tir des notes, jamais de risque de derive entre les deux.
+                int beat;
                 {
                     std::lock_guard<std::mutex> lock(shared.mutex);
-                    loop_start = shared.current_pattern_loop_start;
-                    tempo_bpm = shared.arranger_tempo_bpm;
-                    beats_per_bar = beats_from_time_signature(shared.style->time_signature);
+                    beat = shared.orchestrator->current_beat_in_bar();
                 }
-                const int beat = metronome::current_beat_index(loop_start, tempo_bpm, beats_per_bar, now);
                 if (beat != last_reported_beat) {
                     status_sender.send_current_beat(beat);
                     last_reported_beat = beat;
@@ -570,14 +700,17 @@ int main(int argc, char** argv) {
                 last_reported_beat = -1;
             }
 
-            // 5. Émission des Note On/Off dont l'heure est arrivée (arrangeur).
-            scheduler.tick(now);
+            // Note : plus d'étape "émission des Note On/Off en attente" ici
+            // -- StyleOrchestrator::tick() (étape 3) envoie déjà chaque
+            // événement directement via le MidiPort au moment où il est dû,
+            // pas de file d'attente séparée à vider (contrairement à
+            // l'ancien RealtimeNoteScheduler).
 
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
 
         std::cout << "\nArrêt demandé, extinction des notes actives...\n";
-        scheduler.all_notes_off();
+        shared.orchestrator->all_notes_off();
         if (auto off = metronome_engine.stop()) port.send_output(*off);
 
     } catch (const std::exception& e) {

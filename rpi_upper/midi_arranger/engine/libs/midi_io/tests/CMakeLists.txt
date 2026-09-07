@@ -6,7 +6,6 @@ add_executable(midi_io_tests
     test_alsa_event_parser.cpp
     test_input_dispatch.cpp
     test_midi_port.cpp
-    test_event_conversion.cpp
 )
 target_link_libraries(midi_io_tests PRIVATE midi_io GTest::gtest_main)
 include(GoogleTest)
