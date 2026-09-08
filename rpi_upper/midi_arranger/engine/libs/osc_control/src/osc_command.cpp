@@ -74,6 +74,21 @@ std::optional<OscCommand> parse_osc_message(const std::string& address,
         return std::nullopt;
     }
 
+    if (address == "/arrangeur/select_intro" && args.size() == 1) {
+        if (auto letter = as_string(args[0])) return SelectIntroCommand{*letter};
+        return std::nullopt;
+    }
+
+    if (address == "/arrangeur/select_main" && args.size() == 1) {
+        if (auto letter = as_string(args[0])) return SelectMainCommand{*letter};
+        return std::nullopt;
+    }
+
+    if (address == "/arrangeur/select_ending" && args.size() == 1) {
+        if (auto letter = as_string(args[0])) return SelectEndingCommand{*letter};
+        return std::nullopt;
+    }
+
     return std::nullopt;  // adresse inconnue : ignorée silencieusement, voir header
 }
 

@@ -98,6 +98,30 @@ TEST(ParseOscMessage, MesureMetronomeInvalideRenvoieNullopt) {
     EXPECT_FALSE(parse_osc_message("/arrangeur/metronome/meter", {OscArgument{2.0}}).has_value());
 }
 
+TEST(ParseOscMessage, SelectionIntro) {
+    auto cmd = parse_osc_message("/arrangeur/select_intro", {OscArgument{std::string("B")}});
+    ASSERT_TRUE(cmd.has_value());
+    EXPECT_EQ(*cmd, OscCommand{SelectIntroCommand{"B"}});
+}
+
+TEST(ParseOscMessage, SelectionMain) {
+    auto cmd = parse_osc_message("/arrangeur/select_main", {OscArgument{std::string("D")}});
+    ASSERT_TRUE(cmd.has_value());
+    EXPECT_EQ(*cmd, OscCommand{SelectMainCommand{"D"}});
+}
+
+TEST(ParseOscMessage, SelectionEnding) {
+    auto cmd = parse_osc_message("/arrangeur/select_ending", {OscArgument{std::string("C")}});
+    ASSERT_TRUE(cmd.has_value());
+    EXPECT_EQ(*cmd, OscCommand{SelectEndingCommand{"C"}});
+}
+
+TEST(ParseOscMessage, SelectionSansArgumentRenvoieNullopt) {
+    EXPECT_FALSE(parse_osc_message("/arrangeur/select_intro", {}).has_value());
+    EXPECT_FALSE(parse_osc_message("/arrangeur/select_main", {}).has_value());
+    EXPECT_FALSE(parse_osc_message("/arrangeur/select_ending", {}).has_value());
+}
+
 TEST(ParseOscMessage, AdresseInconnueRenvoieNullopt) {
     EXPECT_FALSE(parse_osc_message("/arrangeur/inexistant", {}).has_value());
 }

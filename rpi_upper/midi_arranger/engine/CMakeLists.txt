@@ -42,6 +42,7 @@ add_subdirectory(libs/osc_control)
 # (style_orchestrator).
 add_subdirectory(third_party/cadenza_core)
 add_subdirectory(libs/style_orchestrator)
+add_subdirectory(libs/section_navigation)
 
 if(ARRANGER_BUILD_APP)
     add_subdirectory(app)

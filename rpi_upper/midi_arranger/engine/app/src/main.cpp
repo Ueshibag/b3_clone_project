@@ -45,6 +45,7 @@
 //                    [--lower-channel 1] [--status-host <ip>] [--status-port 9001]
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <csignal>
@@ -67,6 +68,7 @@
 #include "midi_io/input_dispatch.hpp"
 #include "osc_control/osc_server.hpp"
 #include "osc_control/osc_status_sender.hpp"
+#include "section_navigation/section_navigation.hpp"
 #include "style_orchestrator/chord_bridge.hpp"
 #include "style_orchestrator/style_orchestrator.hpp"
 #include "Arranger/StyParser.h"
@@ -75,6 +77,14 @@ using namespace arranger;
 using Clock = std::chrono::steady_clock;
 
 namespace {
+
+// Fonctions de recherche de section, extraites dans libs/section_navigation
+// (testables unitairement -- voir ce module) -- importees ici sans
+// qualification repetee a chaque site d'appel.
+using section_navigation::find_section_by_prefix;
+using section_navigation::find_fill_section;
+using section_navigation::find_section_by_letter;
+using section_navigation::find_transition_fill;
 
 std::atomic<bool> g_running{true};
 void handle_signal(int) { g_running = false; }
@@ -150,40 +160,27 @@ struct SharedState {
 
     std::shared_ptr<const cadenza::arranger::Style> style;
     std::unique_ptr<style_orchestrator::StyleOrchestrator> orchestrator;
+
+    // Selection utilisateur pour Intro/Main/Ending (voir decision utilisateur
+    // -- boutons INTRO/ENDING cycliques avec simple selection sans son,
+    // boutons MAIN A-D avec selection avant START puis Fill+transition une
+    // fois l'arrangeur lance). Chaine vide = pas de selection explicite
+    // (utilise le premier repli disponible, voir find_section_by_letter).
+    // selected_main_letter demarre a "A" (comportement par defaut attendu
+    // au tout premier lancement, avant toute interaction utilisateur).
+    std::string selected_intro_letter;
+    std::string selected_main_letter = "A";
+    std::string selected_ending_letter;
+
+    // Lettre du Main "logique" courant -- distinct de
+    // orchestrator->current_section() qui peut valoir un nom de Fill ou
+    // d'Intro en cours de transition. Mis a jour des qu'une transition vers
+    // un nouveau Main est LANCEE (pas seulement une fois terminee) : c'est
+    // la cible qui compte pour la PROCHAINE decision Fill sur place/
+    // transition, meme si le Fill en cours n'est pas encore fini -- voir
+    // handle_select_main_command.
+    std::string active_main_letter = "A";
 };
-
-// Trouve la premiere section dont le nom commence par `prefix` (insensible
-// a la casse) -- utilise pour retrouver les sections Ending/Fill/Break
-// d'un style sans connaitre leur nom exact (convention Yamaha : "endingA",
-// "fillAB", "fillBA", "break"...). nullptr si aucune ne correspond (~2%
-// des styles de la bibliotheque de test de l'auteur de cadenza_core
-// n'ont pas toutes les sections attendues -- voir IMPLEMENTED.md).
-const cadenza::arranger::Section* find_section_by_prefix(
-    const cadenza::arranger::Style& style, const std::string& prefix) {
-    auto to_lower = [](std::string s) {
-        std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return std::tolower(c); });
-        return s;
-    };
-    const std::string lower_prefix = to_lower(prefix);
-    for (const auto& section : style.sections) {
-        if (to_lower(section.name).rfind(lower_prefix, 0) == 0) return &section;
-    }
-    return nullptr;
-}
-
-// Cherche un fill lie a la section actuelle (convention Yamaha "fillXY" --
-// transition section X vers Y, ex. "fillBA" pour un fill menant de B vers
-// A) : essaie d'abord "fill" + derniere lettre de la section courante
-// (ex. "fillB..." si on est sur "mainB"), sinon retombe sur le premier
-// "fill*" disponible plutot que de ne rien jouer du tout.
-const cadenza::arranger::Section* find_fill_section(
-    const cadenza::arranger::Style& style, const std::string& current_section_name) {
-    if (!current_section_name.empty()) {
-        const std::string preferred = "fill" + std::string(1, current_section_name.back());
-        if (const auto* sec = find_section_by_prefix(style, preferred)) return sec;
-    }
-    return find_section_by_prefix(style, "fill");
-}
 
 }  // namespace
 
@@ -326,6 +323,32 @@ int main(int argc, char** argv) {
                                 shared.pending_switch_tempo = metronome_engine.tempo_bpm();
                             } else if (shared.mode == PlaybackMode::Idle) {
                                 std::cout << "StartCommand recu (Idle -> Arranger)\n";
+                                // Main choisi par l'utilisateur (bouton MainX, avant START --
+                                // simple selection memorisee, voir SelectMainCommand) ;
+                                // repli sur 'A' si jamais rien n'a ete selectionne.
+                                const char main_letter =
+                                    shared.selected_main_letter.empty() ? 'A' : shared.selected_main_letter[0];
+                                const auto* target_main = find_section_by_letter(*shared.style, "main", main_letter);
+                                shared.active_main_letter = std::string(1, main_letter);
+
+                                // Intro choisie par l'utilisateur (bouton INTRO cyclique,
+                                // voir SelectIntroCommand) -- chaine vide = aucune selection
+                                // explicite, demarre directement sur le Main.
+                                const cadenza::arranger::Section* intro = nullptr;
+                                if (!shared.selected_intro_letter.empty()) {
+                                    intro = find_section_by_letter(
+                                        *shared.style, "intro", shared.selected_intro_letter[0]);
+                                }
+
+                                if (intro && target_main) {
+                                    shared.orchestrator->set_section(intro->name, /*once=*/true, target_main->name);
+                                } else if (target_main) {
+                                    shared.orchestrator->set_section(target_main->name, /*once=*/false, "");
+                                }
+                                // Ni intro ni Main trouve (style tres incomplet) : on laisse
+                                // set_enabled() ci-dessous demarrer sur la section deja
+                                // chargee par defaut (voir apply_style_replacement), plutot
+                                // que de ne rien jouer du tout.
                                 shared.orchestrator->set_enabled(true);
                                 shared.mode = PlaybackMode::Arranger;
                             }
@@ -333,14 +356,24 @@ int main(int argc, char** argv) {
                             // un no-op si on joue déjà -- StyleOrchestrator::set_enabled
                             // sur un orchestrateur deja actif ne fait rien de plus).
                         } else if constexpr (std::is_same_v<T, osc_control::StopCommand>) {
-                            // Arret gracieux : joue la section Ending une fois puis
-                            // s'arrete (return_to vide -- un one-shot sans retour
+                            // Arret gracieux : joue l'Ending choisi par l'utilisateur
+                            // (bouton ENDING cyclique, voir SelectEndingCommand) une fois
+                            // puis s'arrete (return_to vide -- un one-shot sans retour
                             // s'arrete tout seul, voir StyleOrchestrator::
-                            // handle_bar_boundary). Repli sur un arret immediat a la
-                            // prochaine mesure si le style n'a pas de section Ending
+                            // handle_bar_boundary). Repli sur le premier Ending disponible
+                            // si aucune selection explicite ou si la lettre choisie
+                            // n'existe pas dans ce style, puis sur un arret immediat a la
+                            // prochaine mesure si le style n'a vraiment aucun Ending
                             // (StyParser peut produire un style incomplet -- voir
                             // IMPLEMENTED.md, ~98% de conversion propre, pas 100%).
-                            if (const auto* ending = find_section_by_prefix(*shared.style, "ending")) {
+                            const cadenza::arranger::Section* ending = nullptr;
+                            if (!shared.selected_ending_letter.empty()) {
+                                ending = find_section_by_letter(
+                                    *shared.style, "ending", shared.selected_ending_letter[0]);
+                            }
+                            if (!ending) ending = find_section_by_prefix(*shared.style, "ending");
+
+                            if (ending) {
                                 shared.orchestrator->request_section(ending->name, /*once=*/true, /*return_to=*/"");
                             } else {
                                 shared.orchestrator->request_stop_at_bar_boundary();
@@ -357,6 +390,46 @@ int main(int argc, char** argv) {
                                 shared.orchestrator->request_section(brk->name, /*once=*/true, return_to);
                             }
                             // Pas de section break dans ce style : no-op.
+                        } else if constexpr (std::is_same_v<T, osc_control::SelectIntroCommand>) {
+                            // Simple selection, ne joue jamais rien -- voir decision
+                            // utilisateur. Prise en compte au prochain StartCommand.
+                            shared.selected_intro_letter = cmd.letter;
+                        } else if constexpr (std::is_same_v<T, osc_control::SelectEndingCommand>) {
+                            // Simple selection, ne joue jamais rien -- voir decision
+                            // utilisateur. Prise en compte au prochain StopCommand.
+                            shared.selected_ending_letter = cmd.letter;
+                        } else if constexpr (std::is_same_v<T, osc_control::SelectMainCommand>) {
+                            if (shared.mode != PlaybackMode::Arranger) {
+                                // Avant START (ou en mode Metronome) : simple selection
+                                // memorisee, comme INTRO/ENDING -- voir decision utilisateur.
+                                shared.selected_main_letter = cmd.letter;
+                            } else if (!cmd.letter.empty()) {
+                                // Arrangeur deja lance : Fill (sur place ou transition) puis
+                                // bascule -- voir decision utilisateur. active_main_letter
+                                // (pas orchestrator->current_section(), qui peut valoir un
+                                // nom de Fill/Intro en cours) donne le VRAI Main de depart
+                                // logique pour ce calcul.
+                                const char from = shared.active_main_letter.empty()
+                                    ? 'A' : shared.active_main_letter[0];
+                                const char to = cmd.letter[0];
+                                const auto* target_main = find_section_by_letter(*shared.style, "main", to);
+                                if (target_main) {
+                                    const auto* fill = find_transition_fill(*shared.style, from, to);
+                                    shared.selected_main_letter = cmd.letter;
+                                    shared.active_main_letter = std::string(1, to);
+                                    if (fill) {
+                                        shared.orchestrator->request_section(
+                                            fill->name, /*once=*/true, target_main->name);
+                                    } else {
+                                        // Ni fillXY ni fillXX (repli de find_transition_fill)
+                                        // n'existent dans ce style : bascule directe, sans
+                                        // Fill, plutot que de ne rien faire du tout.
+                                        shared.orchestrator->request_section(
+                                            target_main->name, /*once=*/false, "");
+                                    }
+                                }
+                                // Lettre demandee introuvable dans ce style : no-op.
+                            }
                         } else if constexpr (std::is_same_v<T, osc_control::SetTempoCommand>) {
                             shared.arranger_tempo_bpm = cmd.bpm;
                         } else if constexpr (std::is_same_v<T, osc_control::ToggleInstrumentCommand>) {
@@ -403,6 +476,16 @@ int main(int argc, char** argv) {
                                     shared.style = std::move(new_style);
                                     shared.orchestrator = std::move(new_orchestrator);
                                     shared.arranger_tempo_bpm = shared.style->defaultTempo;
+                                    // Reinitialise les selections Intro/Main/Ending : le
+                                    // nouveau style peut ne pas avoir les memes lettres
+                                    // disponibles (find_section_by_letter s'en sortirait
+                                    // quand meme via ses replis, mais autant repartir d'un
+                                    // etat previsible plutot que de garder une selection
+                                    // potentiellement absente du nouveau style).
+                                    shared.selected_intro_letter.clear();
+                                    shared.selected_main_letter = "A";
+                                    shared.selected_ending_letter.clear();
+                                    shared.active_main_letter = "A";
 
                                     std::cout << "Style changé à chaud: " << shared.style->name
                                               << " (" << shared.style->id << ")\n";

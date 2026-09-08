@@ -62,12 +62,29 @@ struct SetMetronomeMeterCommand {
     int beats_per_bar;  // 3 ou 4
     bool operator==(const SetMetronomeMeterCommand&) const = default;
 };
+struct SelectIntroCommand {
+    std::string letter;  // "A", "B", "C"... -- simple selection, ne joue rien
+                          // tant que START n'a pas ete presse (voir main.cpp).
+    bool operator==(const SelectIntroCommand&) const = default;
+};
+struct SelectMainCommand {
+    std::string letter;  // "A" a "D" -- comportement contextuel cote main.cpp :
+                          // simple selection avant START, sinon declenche un
+                          // Fill (sur place ou de transition) puis bascule.
+    bool operator==(const SelectMainCommand&) const = default;
+};
+struct SelectEndingCommand {
+    std::string letter;  // "A", "B", "C"... -- simple selection, ne joue rien
+                          // tant que STOP n'a pas ete presse (voir main.cpp).
+    bool operator==(const SelectEndingCommand&) const = default;
+};
 
 using OscCommand = std::variant<StartCommand, StopCommand, FillCommand, BreakCommand,
                                  SetTempoCommand, SelectStyleCommand, ToggleInstrumentCommand,
                                  SetInstrumentVolumeCommand, SetMasterVolumeCommand, SetChordSustainCommand,
                                  MetronomeStartCommand, MetronomeStopCommand,
-                                 SetMetronomeTempoCommand, SetMetronomeMeterCommand>;
+                                 SetMetronomeTempoCommand, SetMetronomeMeterCommand,
+                                 SelectIntroCommand, SelectMainCommand, SelectEndingCommand>;
 
 // Représentation simplifiée d'un argument OSC (nombre -> double, texte ->
 // string), volontairement indépendante des types bruts de liblo pour que
@@ -92,6 +109,9 @@ struct OscArgument {
 //   /arrangeur/metronome/stop                                          (aucun argument)
 //   /arrangeur/metronome/tempo      <float bpm>                       (borné [10,160])
 //   /arrangeur/metronome/meter      <int/float beats_per_bar>         (3 ou 4)
+//   /arrangeur/select_intro         <string letter>                   ("A", "B", "C"...)
+//   /arrangeur/select_main          <string letter>                   ("A" a "D")
+//   /arrangeur/select_ending        <string letter>                   ("A", "B", "C"...)
 //
 // Démarrer le métronome/l'arrangeur alors que l'autre joue déjà relève de
 // l'orchestration temps réel (voir engine/app) : bascule au prochain début
