@@ -1,5 +1,25 @@
 {
   "name": "Chicago 12Bar",
   "family": "Blues & Soul",
-  "genre": "blues"
+  "genre": "blues",
+"_comment_instrument_overrides": [
+    "Corrige l'instrument reellement joue sur un canal MIDI donne, quand",
+    "l'etiquette CASM du .STY (texte descriptif affiche sur un clavier",
+    "Yamaha) ne correspond pas au son reellement embarque dans le fichier.",
+    "Cle = numero de canal MIDI, indexe 1-16. 'program' (0-127) est",
+    "l'octet MIDI brut du Program Change -- ATTENTION, de nombreux",
+    "tableaux GM en ligne numerotent les instruments de 1 a 128 pour",
+    "l'affichage humain ; dans ce cas leur entree N correspond a notre",
+    "valeur N-1. 'bankMsb'/'bankLsb' (CC0/CC32, 0-127 chacun)",
+    "selectionnent une variante sonore de cet instrument (ex. piano",
+    "brillant vs feutre) -- laisser les deux a 0 = banque standard, sans",
+    "variante, le choix le plus previsible (FluidSynth ne sait combiner",
+    "les deux octets, laisser une ambiguite peut donner un resultat",
+    "surprenant selon le mode). Chaque champ (program/bankMsb/bankLsb)",
+    "est independant : n'en fournir qu'un seul laisse les autres a leur",
+    "valeur d'origine extraite du .STY."
+  ],
+  "instrument_overrides": {
+    "14": {"program": 27, "bankMsb": 0, "bankLsb": 0}
+  }
 }

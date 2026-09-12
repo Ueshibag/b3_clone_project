@@ -72,7 +72,13 @@ def find_sty_to_cstyle_binary() -> Path | None:
 
 
 def find_sty_file(style_dir: Path) -> Path | None:
-    matches = list(style_dir.glob("*.sty")) + list(style_dir.glob("*.STY"))
+    # .prs (Pro Style, certains claviers Yamaha comme le PSR-S910) utilise
+    # EXACTEMENT le meme format binaire interne que .sty (verifie -- en-tete
+    # MIDI standard + marqueur "SFF1" identique, sty-to-cstyle le lit sans
+    # aucune conversion). Meme priorite que .sty/.STY, pas de renommage
+    # necessaire cote utilisateur.
+    matches = (list(style_dir.glob("*.sty")) + list(style_dir.glob("*.STY")) +
+               list(style_dir.glob("*.prs")) + list(style_dir.glob("*.PRS")))
     return matches[0] if matches else None
 
 
@@ -91,27 +97,35 @@ def derive_instrument_groups_from_sty(sty_path: Path, sty_to_cstyle_bin: Path) -
             raise RuntimeError(f"sty-to-cstyle a échoué sur {sty_path}: {result.stdout}{result.stderr}")
         data = json.loads(cstyle_path.read_text(encoding="utf-8"))
 
-    # Toutes les sections partagent le meme ensemble de parties (memes
-    # canaux/roles) -- une seule suffit pour deriver les groupes.
+    # Bug reel trouve a l'ecoute (Chicago12bar, canal 14 "pad" toujours
+    # audible meme avec OTHERS coupe) : l'hypothese "toutes les sections
+    # partagent le meme ensemble de parties" est FAUSSE en general -- un
+    # canal peut n'apparaitre que dans certaines sections (ex. absent des
+    # Fill, present dans les Main/Intro/Ending). Se limiter a la premiere
+    # section fait manquer ces canaux, qui restent alors injoignables par
+    # aucun bouton DRUMS/BASS/OTHERS et jouent en permanence quel que soit
+    # leur etat (voir StyleOrchestrator::instrument_enabled -- une cle
+    # absente de la table est traitee comme "actif" par defaut). Il faut
+    # l'UNION des canaux sur TOUTES les sections, pas juste la premiere.
     sections = data.get("sections", {})
     if not sections:
         return []
-    first_section = next(iter(sections.values()))
 
     groups: dict[str, list[str]] = {g: [] for g in GROUP_ORDER}
     seen_names: set[str] = set()
-    for part in first_section.get("parts", []):
-        name = part.get("name", "")
-        if name in seen_names:
-            continue
-        seen_names.add(name)
-        if part.get("percussion"):
-            group = "drums"
-        elif "bass" in name.lower():
-            group = "bass"
-        else:
-            group = "others"
-        groups[group].append(name)
+    for section in sections.values():
+        for part in section.get("parts", []):
+            name = part.get("name", "")
+            if name in seen_names:
+                continue
+            seen_names.add(name)
+            if part.get("percussion"):
+                group = "drums"
+            elif "bass" in name.lower():
+                group = "bass"
+            else:
+                group = "others"
+            groups[group].append(name)
 
     return [
         {"group": GROUP_LABELS[g], "instruments": groups[g]}
@@ -134,8 +148,8 @@ def main() -> int:
         sty_path = find_sty_file(style_dir)
         if sty_path is None:
             print(
-                f"AVERTISSEMENT: {style_dir.name} n'a pas de fichier .sty -- ignoré. "
-                f"Remettre le .sty d'origine dans ce dossier pour le récupérer.",
+                f"AVERTISSEMENT: {style_dir.name} n'a pas de fichier .sty/.prs -- ignoré. "
+                f"Remettre le .sty/.prs d'origine dans ce dossier pour le récupérer.",
                 file=sys.stderr,
             )
             continue

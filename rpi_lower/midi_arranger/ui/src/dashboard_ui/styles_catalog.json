@@ -1,9 +1,1381 @@
 {
   "families": {
-    "Blues & Soul": [
+    "Ballad": [
       {
-        "id": "BarryDisco",
-        "name": "Barry Disco",
+        "id": "16BeatBallad1",
+        "name": "16 Beat Ballad1",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums",
+              "rhythm2"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase2",
+              "phrase1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "16BeatBallad2",
+        "name": "16 Beat Ballad2",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums",
+              "rhythm2"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "6-8ModernBallad",
+        "name": "6-8ModernBallad",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "6-8Orchestral",
+        "name": "6-8 Orchestral",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums",
+              "rhythm2"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase2",
+              "phrase1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "6-8SlowRock1",
+        "name": "6-8 Slow Rock 1",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums",
+              "rhythm2"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "6-8SlowRock2",
+        "name": "6-8 Slow Rock 2",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "8BeatAdria",
+        "name": "8 Beat Adria",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "8BeatBallad",
+        "name": "8 Beat Ballad",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "AcousticBallad",
+        "name": "Acoustic Ballad",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "pad",
+              "phrase1",
+              "phrase2",
+              "chord2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "AnalogBallad",
+        "name": "Analog Ballad",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ChartBallad",
+        "name": "Chart Ballad",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Chillout",
+        "name": "Chillout",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "pad",
+              "chord1",
+              "chord2",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "EasyBallad",
+        "name": "Easy Ballad",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "GuitarBallad",
+        "name": "Guitar Ballad",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums",
+              "phrase1",
+              "phrase2"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "GuitarSerenade",
+        "name": "Guitar Serenade",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "phrase1"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord2",
+              "chord1",
+              "pad"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "LoveSong",
+        "name": "Love Song",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums",
+              "rhythm2"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "PianoBallad",
+        "name": "Piano Ballad",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "PopBallad",
+        "name": "Pop Ballad",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "pad",
+              "phrase1",
+              "chord2",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "PopNewAge",
+        "name": "Pop New Age",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "PopWaltz",
+        "name": "Pop Waltz",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "PowerBallad",
+        "name": "Power Ballad",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums",
+              "rhythm2"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "R&B",
+        "name": "R & B",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "pad",
+              "phrase2",
+              "chord2",
+              "phrase1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "RomanticBallad",
+        "name": "Romantic Ballad",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Slow&Easy",
+        "name": "Slow & Easy",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "phrase1",
+              "chord2",
+              "pad",
+              "phrase2"
+            ]
+          }
+        ]
+      }
+    ],
+    "Pop & Rock": [
+      {
+        "id": "16BeatUptempo",
+        "name": "16 Beat Uptempo",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "60'sGuitarPop",
+        "name": "60's Guitar Pop",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "60'sRock3",
+        "name": "60's Rock 3",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "pad",
+              "phrase1",
+              "chord2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "70's8Beat",
+        "name": "70's 8 Beat",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "phrase1",
+              "phrase2",
+              "pad"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "8BeatModern",
+        "name": "8 Beat Modern",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "BritPop",
+        "name": "Brit Pop",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase2",
+              "phrase1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "BritPopSwing",
+        "name": "Brit Pop Swing",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums",
+              "rhythm2"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "phrase1",
+              "phrase2",
+              "pad"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "BubblegumPop",
+        "name": "Bubblegum Pop",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "CaribbeanRock",
+        "name": "Caribbean Rock",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord2",
+              "phrase1",
+              "pad",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "GuitarPop",
+        "name": "Guitar Pop",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "pad",
+              "phrase1",
+              "phrase2",
+              "chord2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "HeartBeat",
+        "name": "Heart Beat",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums",
+              "rhythm2"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "JazzPop",
+        "name": "Jazz Pop",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "KoolShuffle",
+        "name": "Kool Shuffle",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Live8Beat",
+        "name": "Live 8 Beat",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "PopShuffle1",
+        "name": "Pop Shuffle 1",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "PopShuffle2",
+        "name": "Pop Shuffle 2",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "RockBallad",
+        "name": "Rock Ballad",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "SoftRock",
+        "name": "Soft Rock",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "phrase1",
+              "phrase2",
+              "chord2",
+              "pad"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Unplugged1",
+        "name": "Unplugged 1",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Unplugged2",
+        "name": "Unplugged 2",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums",
+              "phrase1",
+              "phrase2"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad"
+            ]
+          }
+        ]
+      }
+    ],
+    "R & B": [
+      {
+        "id": "6-8Soul",
+        "name": "6-8 Soul",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "60'sRock&Roll",
+        "name": "60'sRock & Roll",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums",
+              "rhythm2"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "AmazingGospel",
+        "name": "Amazing Gospel",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "BlueberryBlues",
+        "name": "Blueberry Blues",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord2",
+              "pad",
+              "phrase1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "BluesBallad",
+        "name": "Blues Ballad",
         "instrument_groups": [
           {
             "group": "DRUMS",
@@ -22,7 +1394,1109 @@
             "instruments": [
               "chord1",
               "chord2",
+              "pad",
+              "phrase2",
+              "phrase1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "BluesShuffle",
+        "name": "Blues Shuffle",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums",
+              "rhythm2"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "BoogieWoogie",
+        "name": "Boogie Woogie",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "CrocoTwist",
+        "name": "Croco Twist",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "phrase1",
+              "phrase2",
               "pad"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "DetroitPop2",
+        "name": "Detroit Pop 2",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "FranklySoul",
+        "name": "Frankly Soul",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase2",
+              "phrase1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "GospelBrothers",
+        "name": "Gospel Brothers",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "GospelSisters",
+        "name": "Gospel Sisters",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "LovelyShuffle",
+        "name": "Lovely Shuffle",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "phrase1",
+              "phrase2",
+              "chord2",
+              "pad"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ModernR&B",
+        "name": "Modern R & B",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "MotorCity",
+        "name": "Motor City",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2",
+              "chord1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "NewGospel",
+        "name": "New Gospel",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord2",
+              "pad",
+              "phrase1",
+              "chord1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Rock&Roll2",
+        "name": "Rock & Roll 2",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Skiffle",
+        "name": "Skiffle",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Soul",
+        "name": "Soul",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums",
+              "part-ch1"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "SoulBeat",
+        "name": "Soul Beat",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "phrase1",
+              "phrase2",
+              "pad"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "SoulShuffle",
+        "name": "Soul Shuffle",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums",
+              "rhythm2"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord2",
+              "phrase1",
+              "phrase2",
+              "chord1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Twist",
+        "name": "Twist",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1"
+            ]
+          }
+        ]
+      }
+    ],
+    "Swing & Jazz": [
+      {
+        "id": "AfroCuban",
+        "name": "Afro Cuban",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums",
+              "rhythm2"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "CatGroove",
+        "name": "Cat Groove",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Charleston",
+        "name": "Charleston",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ClassicBigBand",
+        "name": "Classic BigBand",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "CoolJazzBallad",
+        "name": "Cool JazzBallad",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums",
+              "phrase2"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Dixieland2",
+        "name": "Dixieland 2",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "EasyListening",
+        "name": "Easy Listening",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord2",
+              "pad",
+              "phrase1",
+              "chord1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Five-Four",
+        "name": "Five-Four",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "phrase1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "GypsySwing",
+        "name": "Gypsy Swing",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums",
+              "rhythm2"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "JazzClub",
+        "name": "Jazz Club",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "JazzWaltzSlow",
+        "name": "Jazz Waltz Slow",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "phrase2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "pad",
+              "phrase1",
+              "chord2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "JumpJive",
+        "name": "Jump Jive",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase2",
+              "phrase1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ModernJazzBld",
+        "name": "Modern Jazz Bld",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "MoonlightBallad",
+        "name": "MoonlightBallad",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord2",
+              "pad",
+              "chord1",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "OrchBigBand1",
+        "name": "Orch Big Band 1",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums",
+              "rhythm2"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "phrase1",
+              "phrase2",
+              "pad"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "OrchBigBand2",
+        "name": "Orch Big Band 2",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2",
+              "chord1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "OrchJazzBallad",
+        "name": "Orch JazzBallad",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums",
+              "rhythm2"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "phrase1",
+              "pad",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "OrchestraSwing",
+        "name": "Orchestra Swing",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord2",
+              "pad",
+              "phrase1",
+              "chord1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Ragtime1",
+        "name": "Ragtime 1",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Ragtime2",
+        "name": "Ragtime 2",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Swing2",
+        "name": "Swing 2",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      }
+    ],
+    "Blues & Soul": [
+      {
+        "id": "BarryDisco",
+        "name": "Barry Disco",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums",
+              "rhythm2"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase2",
+              "phrase1"
             ]
           }
         ]
@@ -34,7 +2508,8 @@
           {
             "group": "DRUMS",
             "instruments": [
-              "drums"
+              "drums",
+              "rhythm2"
             ]
           },
           {
@@ -48,7 +2523,9 @@
             "instruments": [
               "chord1",
               "chord2",
-              "pad"
+              "pad",
+              "phrase1",
+              "phrase2"
             ]
           }
         ]
@@ -60,7 +2537,8 @@
           {
             "group": "DRUMS",
             "instruments": [
-              "drums"
+              "drums",
+              "rhythm2"
             ]
           },
           {
@@ -74,7 +2552,9 @@
             "instruments": [
               "chord1",
               "chord2",
-              "phrase1"
+              "phrase1",
+              "pad",
+              "phrase2"
             ]
           }
         ]
@@ -86,7 +2566,8 @@
           {
             "group": "DRUMS",
             "instruments": [
-              "drums"
+              "drums",
+              "rhythm2"
             ]
           },
           {
@@ -100,7 +2581,9 @@
             "instruments": [
               "chord1",
               "chord2",
-              "phrase1"
+              "phrase1",
+              "pad",
+              "phrase2"
             ]
           }
         ]
@@ -112,7 +2595,8 @@
           {
             "group": "DRUMS",
             "instruments": [
-              "drums"
+              "drums",
+              "rhythm2"
             ]
           },
           {
@@ -140,6 +2624,355 @@
           {
             "group": "DRUMS",
             "instruments": [
+              "drums",
+              "rhythm2"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "MooreBlues",
+        "name": "Moore Blues",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums",
+              "rhythm2"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase2",
+              "phrase1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "WonderShuffle",
+        "name": "Wonder Shuffle",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "drums",
+              "rhythm2"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      }
+    ],
+    "Latin": [
+      {
+        "id": "Beguine",
+        "name": "Beguine",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord2",
+              "phrase1",
+              "phrase2",
+              "chord1",
+              "pad"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "BossaNova1",
+        "name": "Bossa Nova 1",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "BossaNova2",
+        "name": "Bossa Nova 2",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "BrazilianSamba",
+        "name": "Brazilian Samba",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Calypso",
+        "name": "Calypso",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Caribbean",
+        "name": "Caribbean",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "CubanBolero",
+        "name": "Cuban Bolero",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "phrase1",
+              "phrase2",
+              "pad"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "FastBossa",
+        "name": "Fast Bossa",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "GypsyRumba",
+        "name": "Gypsy Rumba",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord2",
+              "pad",
+              "phrase2",
+              "phrase1",
+              "chord1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "HappyReggae",
+        "name": "Happy Reggae",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
               "drums"
             ]
           },
@@ -161,12 +2994,13 @@
         ]
       },
       {
-        "id": "MooreBlues",
-        "name": "Moore Blues",
+        "id": "JumboReggae",
+        "name": "Jumbo Reggae",
         "instrument_groups": [
           {
             "group": "DRUMS",
             "instruments": [
+              "rhythm2",
               "drums"
             ]
           },
@@ -182,18 +3016,20 @@
               "chord1",
               "chord2",
               "pad",
-              "phrase2"
+              "phrase2",
+              "phrase1"
             ]
           }
         ]
       },
       {
-        "id": "WonderShuffle",
-        "name": "Wonder Shuffle",
+        "id": "Latin-a-GoGo",
+        "name": "Latin-a-Go Go",
         "instrument_groups": [
           {
             "group": "DRUMS",
             "instruments": [
+              "rhythm2",
               "drums"
             ]
           },
@@ -208,7 +3044,383 @@
             "instruments": [
               "chord1",
               "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "LatinDisco1",
+        "name": "Latin Disco 1",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "LatinDisco2",
+        "name": "Latin Disco 2",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "phrase1",
+              "phrase2",
               "pad"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Mambo",
+        "name": "Mambo",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "phrase1",
+              "pad",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "PopBossa1",
+        "name": "Pop Bossa 1",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "phrase1",
+              "phrase2",
+              "chord1",
+              "chord2",
+              "pad"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "PopBossa2",
+        "name": "Pop Bossa 2",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "PopLatin",
+        "name": "Pop Latin",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2",
+              "chord1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "PopSamba",
+        "name": "Pop Samba",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "pad",
+              "phrase1",
+              "phrase2",
+              "chord1",
+              "chord2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "RockChaCha",
+        "name": "Rock Cha Cha",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "pad",
+              "phrase1",
+              "phrase2",
+              "chord2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "RumbaFlamenca",
+        "name": "Rumba Flamenca",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "phrase2",
+              "phrase1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Salsa",
+        "name": "Salsa",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "SheriffReggae",
+        "name": "Sheriff Reggae",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "SlowBossa",
+        "name": "Slow Bossa",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Tijuana",
+        "name": "Tijuana",
+        "instrument_groups": [
+          {
+            "group": "DRUMS",
+            "instruments": [
+              "rhythm2",
+              "drums"
+            ]
+          },
+          {
+            "group": "BASS",
+            "instruments": [
+              "bass"
+            ]
+          },
+          {
+            "group": "OTHERS",
+            "instruments": [
+              "chord1",
+              "chord2",
+              "pad",
+              "phrase1",
+              "phrase2"
             ]
           }
         ]
