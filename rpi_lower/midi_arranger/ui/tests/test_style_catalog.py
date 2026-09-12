@@ -34,9 +34,17 @@ def test_catalogue_valide_est_correctement_charge(monkeypatch, tmp_path):
         "families": {
             "Blues & Soul": [
                 {"id": "Chicago12bar", "name": "Chicago 12 Bar",
-                 "instruments": ["DRUMS", "BASS", "GUITAR"]},
+                 "instrument_groups": [
+                     {"group": "DRUMS", "instruments": ["DRUMS"]},
+                     {"group": "BASS", "instruments": ["BASS"]},
+                     {"group": "OTHERS", "instruments": ["GUITAR"]},
+                 ]},
                 {"id": "BarryDisco", "name": "Barry Disco",
-                 "instruments": ["DRUMS", "BASS", "GUITAR", "PIANO", "STRINGS"]},
+                 "instrument_groups": [
+                     {"group": "DRUMS", "instruments": ["DRUMS"]},
+                     {"group": "BASS", "instruments": ["BASS"]},
+                     {"group": "OTHERS", "instruments": ["GUITAR", "PIANO", "STRINGS"]},
+                 ]},
             ]
         }
     }))
@@ -45,7 +53,10 @@ def test_catalogue_valide_est_correctement_charge(monkeypatch, tmp_path):
     catalog = mw.load_style_catalog()
 
     assert list(catalog.keys()) == ["Blues & Soul"]
-    assert catalog["Blues & Soul"][0] == ("Chicago12bar", "Chicago 12 Bar", ["DRUMS", "BASS", "GUITAR"])
+    assert catalog["Blues & Soul"][0] == (
+        "Chicago12bar", "Chicago 12 Bar",
+        [("DRUMS", ["DRUMS"]), ("BASS", ["BASS"]), ("OTHERS", ["GUITAR"])],
+    )
     assert catalog["Blues & Soul"][1][0] == "BarryDisco"
 
 
@@ -53,8 +64,8 @@ def test_catalogue_avec_plusieurs_familles(monkeypatch, tmp_path):
     faux_chemin = tmp_path / "styles_catalog.json"
     faux_chemin.write_text(json.dumps({
         "families": {
-            "Blues & Soul": [{"id": "A", "name": "A", "instruments": []}],
-            "Bossa Nova": [{"id": "B", "name": "B", "instruments": []}],
+            "Blues & Soul": [{"id": "A", "name": "A", "instrument_groups": []}],
+            "Bossa Nova": [{"id": "B", "name": "B", "instrument_groups": []}],
         }
     }))
     monkeypatch.setattr(mw, "_CATALOG_PATH", faux_chemin)

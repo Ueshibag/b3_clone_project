@@ -190,11 +190,28 @@ class LabelButton(QPushButton):
 class ButtonGroup:
     """Regroupe plusieurs LabelButton en comportement radio (un seul actif à
     la fois) -- pas un widget, juste un petit coordinateur, pour rester
-    libre sur la disposition (colonne, ligne...) des boutons eux-mêmes."""
+    libre sur la disposition (colonne, ligne...) des boutons eux-mêmes.
 
-    def __init__(self, buttons: list[LabelButton], default_index: int = 0) -> None:
+    ``always_notify=True`` (utilise par main_group -- voir main_window.py) :
+    appelle TOUJOURS le callback, meme en re-cliquant le bouton deja actif
+    -- necessaire pour "Fill sur place" (reappuyer sur le MAIN courant
+    declenche un Fill, ce n'est jamais un no-op) ET pour eviter un bug reel
+    trouve sur materiel : le clignotement des LED pendant un Fill/Intro/
+    Ending (voir _on_engine_transport_state) et le reset au changement de
+    style (voir _reset_intro_ending_main_selection) appellent set_active()
+    DIRECTEMENT sur les boutons, en contournant ce coordinateur -- self.
+    _current se desynchronise alors silencieusement de l'etat REEL, et le
+    filtre "deja actif" ci-dessous finissait par bloquer purement et
+    simplement certains clics (le callback n'etait jamais appele, aucune
+    commande OSC jamais envoyee). Par defaut (always_notify=False),
+    comportement radio classique inchange pour les autres groupes (mode
+    Metronome/Arranger, Start/Stop)."""
+
+    def __init__(self, buttons: list[LabelButton], default_index: int = 0,
+                 always_notify: bool = False) -> None:
         self._buttons = buttons
         self._on_change = None
+        self._always_notify = always_notify
         for i, btn in enumerate(buttons):
             btn.set_active(i == default_index)
             btn.clicked.connect(lambda _checked=False, idx=i: self._select(idx))
@@ -204,7 +221,7 @@ class ButtonGroup:
         self._on_change = callback
 
     def _select(self, index: int) -> None:
-        if index == self._current:
+        if index == self._current and not self._always_notify:
             return
         self._current = index
         for i, btn in enumerate(self._buttons):

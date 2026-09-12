@@ -101,8 +101,14 @@ class ArrangerOscClient(QObject):
     def stop(self) -> None:
         self._client.send_message("/arrangeur/stop", [])
 
-    def fill(self) -> None:
-        self._client.send_message("/arrangeur/fill", [])
+    def select_intro(self, letter: str) -> None:
+        self._client.send_message("/arrangeur/select_intro", letter)
+
+    def select_main(self, letter: str) -> None:
+        self._client.send_message("/arrangeur/select_main", letter)
+
+    def select_ending(self, letter: str) -> None:
+        self._client.send_message("/arrangeur/select_ending", letter)
 
     def request_break(self) -> None:
         self._client.send_message("/arrangeur/break", [])

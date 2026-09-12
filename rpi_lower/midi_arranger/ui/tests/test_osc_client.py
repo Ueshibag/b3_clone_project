@@ -75,7 +75,9 @@ def test_toutes_les_commandes_sortantes():
 
     client.start()
     client.stop()
-    client.fill()
+    client.select_intro("B")
+    client.select_main("D")
+    client.select_ending("C")
     client.request_break()
     client.set_tempo(132.0)
     client.select_style("Chicago12bar")
@@ -88,25 +90,33 @@ def test_toutes_les_commandes_sortantes():
     client.set_metronome_tempo(60.0)
     client.set_metronome_meter(3)
 
-    assert collector.wait_for_count(14)
+    assert collector.wait_for_count(16)
     addresses = [m[0] for m in collector.messages]
     assert addresses == [
-        "/arrangeur/start", "/arrangeur/stop", "/arrangeur/fill", "/arrangeur/break",
+        "/arrangeur/start", "/arrangeur/stop",
+        "/arrangeur/select_intro", "/arrangeur/select_main", "/arrangeur/select_ending",
+        "/arrangeur/break",
         "/arrangeur/tempo", "/arrangeur/style/select", "/arrangeur/instrument/toggle",
         "/arrangeur/instrument/volume", "/arrangeur/master_volume", "/arrangeur/chord_sustain",
         "/arrangeur/metronome/start", "/arrangeur/metronome/stop",
         "/arrangeur/metronome/tempo", "/arrangeur/metronome/meter",
     ]
 
-    tempo_args = collector.messages[4][1]
+    select_intro_args = collector.messages[2][1]
+    assert select_intro_args == ("B",)
+    select_main_args = collector.messages[3][1]
+    assert select_main_args == ("D",)
+    select_ending_args = collector.messages[4][1]
+    assert select_ending_args == ("C",)
+    tempo_args = collector.messages[6][1]
     assert tempo_args == (132.0,)
-    toggle_args = collector.messages[6][1]
+    toggle_args = collector.messages[8][1]
     assert toggle_args == ("guitar", 0)
-    volume_args = collector.messages[7][1]
+    volume_args = collector.messages[9][1]
     assert volume_args == ("bass", pytest.approx(0.8))
-    master_volume_args = collector.messages[8][1]
+    master_volume_args = collector.messages[10][1]
     assert master_volume_args == (pytest.approx(0.9),)
-    meter_args = collector.messages[13][1]
+    meter_args = collector.messages[15][1]
     assert meter_args == (3,)
 
     collector.shutdown()
