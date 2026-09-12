@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 from typing import Optional
 
-from PySide6.QtCore import Qt, QRectF, QPointF
+from PySide6.QtCore import Qt, QRectF, QPointF, Signal
 from PySide6.QtGui import QPainter, QColor, QPen, QBrush, QRadialGradient
 from PySide6.QtWidgets import QWidget, QSizePolicy
 
@@ -32,11 +32,35 @@ class RotaryKnob(QWidget):
 
     For a discrete/stepped control (Vibrato/Chorus's 6 positions), pass
     ``steps=6`` and use ``set_step_index()`` / ``set_code()`` instead.
+
+    Touch/mouse-interactive for CONTINUOUS knobs only (``steps=None`` --
+    Volume/Reverb/Overdrive; the stepped Vibrato/Chorus selector stays
+    display-only, driven by the physical Hammond switch, voir decision
+    utilisateur) : glisser verticalement sur le widget fait tourner le
+    bouton (haut = augmente, bas = diminue -- plus fiable au doigt qu'un
+    vrai geste de rotation sur un petit ecran tactile) et emet
+    ``valueChanged(float)`` a chaque changement issu d'une interaction
+    utilisateur -- jamais emis par un appel programmatique a ``set()``,
+    qui reste reserve a la mise a jour visuelle depuis le controleur (evite
+    toute boucle de retroaction). Remplace les 3 encodeurs rotatifs
+    physiques Volume/Reverb/Overdrive (voir decisions.md) -- l'ecart de
+    course complet (haut de l'ecran a bas de l'ecran) correspond a un
+    parcours 0.0->1.0, une glisse partielle donne un deplacement
+    proportionnel a partir de la position ACTUELLE (pas de saut a la
+    position du doigt), pour un geste de reglage fin naturel au pouce.
     """
 
     ANGLE_START = 225.0  # degrees, math convention (0=east, 90=north); "7 o'clock"
     ANGLE_END = -45.0    # "5 o'clock"
     SPAN = ANGLE_END - ANGLE_START  # -270 degrees, swept clockwise through the top
+
+    # Course verticale (en pixels a l'echelle de reference, avant sc())
+    # correspondant a un parcours complet 0.0->1.0 -- suffisamment long
+    # pour un reglage fin, sans exiger un geste irrealiste sur un ecran de
+    # 7 pouces.
+    _DRAG_FULL_SPAN = 220
+
+    valueChanged = Signal(float)
 
     def __init__(self, steps: Optional[int] = None, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -45,6 +69,11 @@ class RotaryKnob(QWidget):
         self._value_text = ""
         self.setFixedSize(sc(100), sc(128))
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self._drag_active = False
+        self._drag_start_y = 0.0
+        self._drag_start_progress = 0.0
+        if self._steps is None:
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
 
     def set(self, progress: float) -> None:
         """progress in [0.0, 1.0]. For continuous (non-stepped) knobs, the
@@ -66,6 +95,35 @@ class RotaryKnob(QWidget):
         if text != self._value_text:
             self._value_text = text
             self.update()
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        if self._steps is not None:
+            return  # bouton stepped (Vibrato/Chorus) : reste display-only
+        self._drag_active = True
+        self._drag_start_y = event.position().y()
+        self._drag_start_progress = self._progress
+        event.accept()
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        if not self._drag_active:
+            return
+        # Glisser vers le HAUT (delta_y negatif) augmente la valeur --
+        # convention naturelle (comme un fader vertical), voir docstring
+        # de la classe pour le raisonnement complet.
+        delta_y = event.position().y() - self._drag_start_y
+        delta_progress = -delta_y / sc(self._DRAG_FULL_SPAN)
+        new_progress = max(0.0, min(1.0, self._drag_start_progress + delta_progress))
+        if new_progress != self._progress:
+            self._progress = new_progress
+            if self._steps is None:
+                self._value_text = f"{round(self._progress * 99):02d}"
+            self.update()
+            self.valueChanged.emit(self._progress)
+        event.accept()
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        self._drag_active = False
+        event.accept()
 
     def _pt(self, cx: float, cy: float, angle_deg: float, r: float) -> QPointF:
         ang = math.radians(angle_deg)

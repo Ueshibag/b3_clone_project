@@ -92,6 +92,13 @@ FLUIDSYNTH_LOG_FILE="$B3_LOG_DIR/fluidsynth.log"
 
 # setBfree JACK ports, as bridged into PipeWire via pw-jack.
 SETBFREE_MIDI_IN_PATTERN="setBfree:midi_in"
+# Port MIDI virtuel cree par b3_up_controller.py (mido.open_output(...,
+# virtual=True)) pour les commandes Volume/Reverb/Overdrive envoyees
+# depuis le GUI upper (boutons rotatifs tactiles, ex-encodeurs physiques --
+# voir decisions.md). N'existe qu'UNE FOIS le GUI Python demarre, donc
+# resolu/connecte plus bas dans ce script, apres son lancement -- pas ici
+# avec les autres patterns, qui sont tous deja disponibles a ce stade.
+B3_VIRTUAL_MIDI_OUT_PATTERN="B3_Virtual_MIDI_Port"
 SETBFREE_AUDIO_OUT_L_PATTERN="setBfree:out_left"
 SETBFREE_AUDIO_OUT_R_PATTERN="setBfree:out_right"
 
@@ -381,6 +388,22 @@ DASHBOARD_PID=$!
 
 wait_for_condition "Python dashboard (PID $DASHBOARD_PID)" 25 0.2 process_alive "$DASHBOARD_PID" || exit 1
 log "Python dashboard : OK (PID $DASHBOARD_PID)"
+
+# Connexion du port MIDI virtuel du GUI upper (Volume/Reverb/Overdrive,
+# boutons rotatifs tactiles) vers setBfree -- bug reel trouve sur
+# materiel : ce port n'a JAMAIS ete connecte automatiquement (absent de ce
+# script jusqu'ici), donc aucune commande envoyee depuis ces boutons
+# n'atteignait setBfree, quel que soit leur reglage. Ne peut se faire
+# qu'ICI, apres le demarrage confirme du dashboard : le port n'existe pas
+# avant que b3_up_controller.py n'ouvre son port MIDI virtuel (voir
+# B3_VIRTUAL_MIDI_OUT_PATTERN plus haut).
+wait_for_condition "the B3 virtual MIDI output port (GUI upper)" 50 0.2 \
+    pw_output_port_exists "$B3_VIRTUAL_MIDI_OUT_PATTERN" || {
+    log "ERROR: B3 virtual MIDI port not found (pattern: $B3_VIRTUAL_MIDI_OUT_PATTERN)."
+    exit 1
+}
+B3_VIRTUAL_MIDI_OUT="$(pw_resolve_output_port "$B3_VIRTUAL_MIDI_OUT_PATTERN")"
+pw_connect "$B3_VIRTUAL_MIDI_OUT" "$SETBFREE_MIDI_IN" "GUI upper (Volume/Reverb/Overdrive) -> setBfree MIDI" || exit 1
 
 # ---------------------------------------------------------------------------
 # Initialisation of drawbars and controls : the sync byte expected by the

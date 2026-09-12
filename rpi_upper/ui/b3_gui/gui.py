@@ -18,7 +18,7 @@ from PySide6.QtCore import Qt, Signal, QTimer
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QApplication, QWidget, QStackedWidget, QLabel, QPushButton, QGridLayout,
-    QHBoxLayout, QVBoxLayout,
+    QHBoxLayout, QVBoxLayout, QMessageBox,
 )
 
 import b3_up_controller as ctl  # noqa: E402
@@ -163,6 +163,16 @@ class B3Gui(QWidget):
         self.volume_progress.set(ctl.get_progress_from_volume(self.controller.volume_value))
         self.reverb_progress.set(self.controller.reverb_value / ctl.REVERB_MAX)
         self.overdrive_progress.set(self.controller.overdrive_value / ctl.OVERDRIVE_MAX)
+
+        # Glisser sur ces 3 boutons pilote directement Volume/Reverb/
+        # Overdrive -- remplace les 3 encodeurs rotatifs physiques
+        # correspondants, retires (voir decisions.md et knobs.RotaryKnob).
+        # mixer.setvolume()/l'envoi MIDI CC sont des appels rapides, pas de
+        # thread separe necessaire ici (contrairement a Reset/Shutdown plus
+        # bas, qui font des appels bloquants).
+        self.volume_progress.valueChanged.connect(self.controller.on_volume_knob_changed)
+        self.reverb_progress.valueChanged.connect(self.controller.on_reverb_knob_changed)
+        self.overdrive_progress.valueChanged.connect(self.controller.on_overdrive_knob_changed)
 
         def _labelled_column(name: str, widget: QWidget) -> QVBoxLayout:
             col = QVBoxLayout()
@@ -323,10 +333,14 @@ class B3Gui(QWidget):
     def _build_system_tab(self) -> None:
         outer = QVBoxLayout(self.system_tab)
         outer.setContentsMargins(sc(20), sc(16), sc(20), sc(16))
+        outer.setSpacing(sc(16))
 
         grid, midi_panel, process_panel, stats_panel, volume_panel = \
             build_system_status_grid(ctl.get_rpi_ip_address())
         outer.addLayout(grid)
+
+        outer.addStretch(1)
+        outer.addLayout(self._build_reset_shutdown_row())
 
         self.midi_message_received.connect(midi_panel.add_message)
 
@@ -343,6 +357,68 @@ class B3Gui(QWidget):
         self._system_refresh_timer = QTimer(self)
         self._system_refresh_timer.timeout.connect(_refresh_periodic)
         self._system_refresh_timer.start(3000)
+
+    def _build_reset_shutdown_row(self) -> QHBoxLayout:
+        """RESET et SHUT DOWN -- remplacent le bouton-poussoir physique sur
+        l'axe de l'encodeur Overdrive (appui court/long, retire, voir
+        decisions.md). RESET reste un simple tap (comme l'appui court
+        d'origine, qui ne demandait aucune confirmation) ; SHUT DOWN exige
+        une boite de dialogue de confirmation (voir decision utilisateur --
+        un tap accidentel sur un ecran tactile est plus facile qu'un appui
+        maintenu ~2s sur un bouton physique)."""
+        row = QHBoxLayout()
+        row.addStretch(1)
+
+        button_style = f"""
+            QPushButton {{
+                color: {PAL.CREAM.name()};
+                background-color: {PAL.ANTHRACITE_MID.name()};
+                border: 1.6px solid {PAL.CREAM.name()};
+                border-radius: {sc(10)}px;
+                padding: {sc(10)}px {sc(28)}px;
+            }}
+            QPushButton:pressed {{ background-color: {PAL.ANTHRACITE_DARK.name()}; }}
+        """
+        reset_btn = QPushButton("RESET")
+        reset_btn.setFont(vintage_font(sc(15), tracking=110))
+        reset_btn.setStyleSheet(button_style)
+        reset_btn.clicked.connect(self._on_reset_clicked)
+
+        shutdown_btn = QPushButton("SHUT DOWN")
+        shutdown_btn.setFont(vintage_font(sc(15), tracking=110))
+        shutdown_btn.setStyleSheet(button_style)
+        shutdown_btn.clicked.connect(self._on_shutdown_clicked)
+
+        row.addWidget(reset_btn)
+        row.addSpacing(sc(24))
+        row.addWidget(shutdown_btn)
+        row.addStretch(1)
+        return row
+
+    def _on_reset_clicked(self) -> None:
+        # reset_organ() fait des appels bloquants (serie vers l'Arduino,
+        # attente de handshake) -- lance sur un thread separe pour ne pas
+        # geler l'interface, meme principe que l'ancien bouton physique qui
+        # tournait deja sur le thread de callback gpiozero, jamais le
+        # thread GUI.
+        threading.Thread(target=self.controller.reset_organ, daemon=True).start()
+
+    def _on_shutdown_clicked(self) -> None:
+        confirm = QMessageBox(self)
+        confirm.setWindowTitle("Shut down")
+        confirm.setText("Eteindre l'orgue ?")
+        confirm.setIcon(QMessageBox.Icon.Warning)
+        confirm.setStandardButtons(QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Yes)
+        confirm.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        if confirm.exec() != QMessageBox.StandardButton.Yes:
+            return
+        # shutdown_organ() bloque plus longtemps encore que reset_organ()
+        # (sequence d'affichage + subprocess shutdown) -- meme raison,
+        # thread separe obligatoire pour eviter de geler l'interface (et un
+        # deadlock si appele depuis le thread GUI, voir docstring de
+        # shutdown_organ : elle attend elle-meme un signal que SEUL le
+        # thread GUI peut emettre).
+        threading.Thread(target=self.controller.shutdown_organ, daemon=True).start()
 
     def update_vibrato_chorus_display(self, midi_program: int) -> None:
         logger.info(

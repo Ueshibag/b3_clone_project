@@ -19,7 +19,6 @@ from time import sleep
 from typing import Optional
 import alsaaudio
 import mido
-from gpiozero import Button, RotaryEncoder
 
 
 logger = logging.getLogger("b3clone")
@@ -41,16 +40,6 @@ ALSA_MIDI_PORT_NAME = "b3_alsa_midi_motherboard"
 REVERB_MIDI_CONTROL    = 91
 OVERDRIVE_MIDI_CONTROL = 93
 
-# ---------------------------------------------------------------------------
-# Raspberry Pi GPIO pins (BCM numbering)
-# ---------------------------------------------------------------------------
-VOLUME_A    = 23
-VOLUME_B    = 24
-REVERB_A    = 25
-REVERB_B    = 26
-OVERDRIVE_A = 16
-OVERDRIVE_B = 17
-SHUT_DOWN   = 27   # push button on the Overdrive encoder shaft
 
 # ---------------------------------------------------------------------------
 # ALSA mixer (IQaudIO DAC+, card index 2 per `aplay -l`)
@@ -64,7 +53,11 @@ VOLUME_MIN    = 50
 VOLUME_MAX    = 100
 VOLUME_STEP   = 1
 
-REVERB_MIN    = 2    # non-zero: avoids audio cracks at very low values
+REVERB_MIN    = 0    # plancher a 2 retire a la demande utilisateur (test :
+                      # le residu audible au minimum, avec REVERB_MIN=2,
+                      # etait plus genant que les craquements que ce
+                      # plancher etait cense eviter -- a resurveiller si des
+                      # craquements apparaissent effectivement a value=0).
 REVERB_MAX    = 127
 REVERB_STEP   = 1
 
@@ -131,7 +124,6 @@ BASS_MIDI_CHNL  = 2
 # ---------------------------------------------------------------------------
 RESET_CMD = "R"
 SHUTDOWN_CMD = "S"
-RESET_MAX_S = 2.0  # <= 2s -> reset, > 2s -> shutdown
 SYNC_BYTE = "X"
 
 # ---------------------------------------------------------------------------
@@ -167,6 +159,23 @@ def get_progress_from_volume(v: int) -> float:
     """
     p = 0.00016 * math.pow(v, 2) - 0.006 * v
     return max(0.0, min(1.0, p))
+
+
+def get_volume_from_progress(p: float) -> int:
+    """
+    Inverse of ``get_progress_from_volume`` -- positive root of the same
+    quadratic curve, used by the interactive Volume knob (drag gesture on
+    the GUI, see knobs.RotaryKnob) to convert a [0.0, 1.0] progress back to
+    a [VOLUME_MIN, VOLUME_MAX] integer. Round-trips exactly (verified
+    across the whole VOLUME_MIN..VOLUME_MAX range) with
+    ``get_progress_from_volume``.
+
+    :param p: progress in [0.0, 1.0]
+    :return:  volume value, clamped to [VOLUME_MIN, VOLUME_MAX]
+    """
+    a, b, c = 0.00016, -0.006, -p
+    v = (-b + math.sqrt(b * b - 4 * a * c)) / (2 * a)
+    return max(VOLUME_MIN, min(VOLUME_MAX, round(v)))
 
 
 def send_arduino_cmd(cmd: str) -> None:
@@ -380,28 +389,6 @@ class B3Controller:
             self.mixer = get_mixer()
             self.mixer.setvolume(VOLUME_MIN)
 
-            self.volume_encoder = RotaryEncoder(VOLUME_A, VOLUME_B, max_steps=VOLUME_MAX)
-            self.volume_encoder.when_rotated_clockwise         = self._volume_up
-            self.volume_encoder.when_rotated_counter_clockwise = self._volume_down
-
-            self.reverb_encoder = RotaryEncoder(REVERB_A, REVERB_B, max_steps=REVERB_MAX)
-            self.reverb_encoder.when_rotated_clockwise         = self._reverb_up
-            self.reverb_encoder.when_rotated_counter_clockwise = self._reverb_down
-
-            self.overdrive_encoder = RotaryEncoder(
-                OVERDRIVE_A, OVERDRIVE_B, max_steps=OVERDRIVE_MAX
-            )
-            self.overdrive_encoder.when_rotated_clockwise         = self._overdrive_up
-            self.overdrive_encoder.when_rotated_counter_clockwise = self._overdrive_down
-
-            self.shut_down_button = Button(pin=SHUT_DOWN, pull_up=False,
-                                           hold_time=RESET_MAX_S, hold_repeat=False)
-            self._button_held_triggered = False
-
-            self.shut_down_button.when_pressed = self._on_shutdown_button_pressed
-            self.shut_down_button.when_released = self._on_shutdown_button_released
-            self.shut_down_button.when_held = self._on_shutdown_button_held
-
         # Give qpwgraph time to wire the virtual MIDI port to setBfree before
         # sending initial reverb / overdrive values.
         time.sleep(1.0)
@@ -413,20 +400,6 @@ class B3Controller:
             "Controller created (GUI not yet linked)",
             extra={"class_name": self.__class__.__name__},
         )
-
-    def _on_shutdown_button_pressed(self):
-        self._button_held_triggered = False
-
-    def _on_shutdown_button_held(self):
-        # gpiozero fires this the instant the button has been held
-        # continuously for RESET_MAX_S seconds -- no need to wait for release.
-        self._button_held_triggered = True
-        self._shutdown_organ()
-
-    def _on_shutdown_button_released(self):
-        if self._button_held_triggered:
-            return  # already handled by _on_shutdown_button_held
-        self._reset_organ()
 
     # ------------------------------------------------------------------
     # MIDI setup
@@ -587,56 +560,30 @@ class B3Controller:
         return self.lower_dbars_value
 
     # ------------------------------------------------------------------
-    # Volume
+    # Volume/Reverb/Overdrive -- pilotes depuis le geste de glisser sur le
+    # bouton rotatif GUI (knobs.RotaryKnob.valueChanged), qui remplace les
+    # 3 encodeurs rotatifs physiques (voir decisions.md). Le bouton GUI met
+    # deja a jour son propre affichage en interne pendant le glisser -- pas
+    # besoin de le repousser vers lui ici, contrairement a l'ancien flux
+    # (encodeur physique -> controleur calcule -> controleur POUSSE vers le
+    # bouton GUI).
     # ------------------------------------------------------------------
 
-    def _volume_up(self) -> None:
-        if self.volume_value < VOLUME_MAX:
-            self.volume_value += VOLUME_STEP
-            self.gui.volume_progress.set(get_progress_from_volume(self.volume_value))
-            self.mixer.setvolume(self.volume_value)
+    def on_volume_knob_changed(self, progress: float) -> None:
+        self.volume_value = get_volume_from_progress(progress)
+        self.mixer.setvolume(self.volume_value)
 
-    def _volume_down(self) -> None:
-        if self.volume_value > VOLUME_MIN:
-            self.volume_value -= VOLUME_STEP
-            self.gui.volume_progress.set(get_progress_from_volume(self.volume_value))
-            self.mixer.setvolume(self.volume_value)
-
-    # ------------------------------------------------------------------
-    # Reverb
-    # ------------------------------------------------------------------
-
-    def _reverb_up(self) -> None:
-        if self.reverb_value < REVERB_MAX:
-            self.reverb_value += REVERB_STEP
-            self.gui.reverb_progress.set(self.reverb_value / REVERB_MAX)
-            self._send_reverb_change(self.reverb_value)
-
-    def _reverb_down(self) -> None:
-        if self.reverb_value > REVERB_MIN:
-            self.reverb_value -= REVERB_STEP
-            self.gui.reverb_progress.set(self.reverb_value / REVERB_MAX)
-            self._send_reverb_change(self.reverb_value)
+    def on_reverb_knob_changed(self, progress: float) -> None:
+        self.reverb_value = max(REVERB_MIN, min(REVERB_MAX, round(progress * REVERB_MAX)))
+        self._send_reverb_change(self.reverb_value)
 
     def _send_reverb_change(self, value: int) -> None:
         cc = mido.Message("control_change", channel=0, control=REVERB_MIDI_CONTROL, value=value)
         self.b3_virtual_midi_out.send(cc)
 
-    # ------------------------------------------------------------------
-    # Overdrive
-    # ------------------------------------------------------------------
-
-    def _overdrive_up(self) -> None:
-        if self.overdrive_value < OVERDRIVE_MAX:
-            self.overdrive_value += OVERDRIVE_STEP
-            self.gui.overdrive_progress.set(self.overdrive_value / OVERDRIVE_MAX)
-            self._send_overdrive_change(self.overdrive_value)
-
-    def _overdrive_down(self) -> None:
-        if self.overdrive_value > OVERDRIVE_MIN:
-            self.overdrive_value -= OVERDRIVE_STEP
-            self.gui.overdrive_progress.set(self.overdrive_value / OVERDRIVE_MAX)
-            self._send_overdrive_change(self.overdrive_value)
+    def on_overdrive_knob_changed(self, progress: float) -> None:
+        self.overdrive_value = max(OVERDRIVE_MIN, min(OVERDRIVE_MAX, round(progress * OVERDRIVE_MAX)))
+        self._send_overdrive_change(self.overdrive_value)
 
     def _send_overdrive_change(self, value: int) -> None:
         cc = mido.Message("control_change", channel=0, control=OVERDRIVE_MIDI_CONTROL, value=value)
@@ -646,7 +593,7 @@ class B3Controller:
     # Shutdown
     # ------------------------------------------------------------------
 
-    def _shutdown_organ(self) -> None:
+    def shutdown_organ(self) -> None:
         """
         Sends shutdown signal to Arduino, halts the system, then destroys GUI.
         """
@@ -672,7 +619,7 @@ class B3Controller:
     # Reset
     # ------------------------------------------------------------------
 
-    def _reset_organ(self) -> None:
+    def reset_organ(self) -> None:
         """
         Sends reset signal to Arduino, followed by the sync. byte.
         """
