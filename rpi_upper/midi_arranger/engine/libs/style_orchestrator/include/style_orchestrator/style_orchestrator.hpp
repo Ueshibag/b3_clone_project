@@ -62,12 +62,22 @@ public:
     // non vide : joue cette section une fois puis revient automatiquement
     // (fills/intro/ending) -- meme semantique que l'ancien
     // transport_fsm::request_one_shot.
+    //
+    // Si un one-shot est DEJA en train de jouer (current_once_), cette
+    // requete est MISE EN FILE plutot qu'appliquee a la prochaine limite
+    // de mesure -- elle n'est promue en pending_* qu'une fois ce one-shot
+    // naturellement termine (voir decision utilisateur : un nouveau Fill
+    // n'interrompt jamais un Fill en cours). Une seule requete en file a
+    // la fois, la plus recente ecrase la precedente si l'utilisateur
+    // enchaine plusieurs appuis avant que le premier Fill ne finisse.
     void request_section(const std::string& name, bool once = false,
                          const std::string& return_to = "");
 
     // Demande un arret net a la prochaine fin de mesure (pas immediat --
     // pour une transition musicalement propre, meme principe que
-    // request_section).
+    // request_section). Meme mise en file que request_section() si un
+    // one-shot est deja en train de jouer -- l'arret est repousse a sa
+    // fin naturelle plutot que de le couper court.
     void request_stop_at_bar_boundary();
 
     // Annule une requete request_section/request_stop_at_bar_boundary en
@@ -253,6 +263,21 @@ private:
     std::string pending_return_;
     bool pending_stop_ = false;
     bool stopped_ = false;
+
+    // File d'attente (UNE seule requete a la fois, la plus recente
+    // l'emporte) pour toute requete recue PENDANT qu'un one-shot (Fill/
+    // Intro/Ending) est deja en train de jouer (current_once_) -- voir
+    // decision utilisateur : une nouvelle demande de section n'interrompt
+    // jamais un one-shot en cours, elle attend sa fin naturelle. Sans
+    // cette file, request_section() ecraserait pending_* directement, et
+    // has_pending_ passe AVANT current_once_ dans handle_bar_boundary(),
+    // ce qui aurait coupe le one-shot en cours a la toute prochaine limite
+    // de mesure au lieu d'attendre son propre retour naturel.
+    bool has_queued_ = false;
+    std::string queued_section_;
+    bool queued_once_ = false;
+    std::string queued_return_;
+    bool queued_stop_ = false;  // true : la requete en file est un arret, pas une section
 
     std::function<void(const std::string&)> on_section_changed_;
     std::function<void()> on_stop_requested_;

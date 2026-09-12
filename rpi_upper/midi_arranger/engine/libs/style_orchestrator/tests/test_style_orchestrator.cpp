@@ -334,6 +334,36 @@ std::shared_ptr<ca::Style> build_two_section_style() {
     return style;
 }
 
+// Style avec 3 sections MAIN (A/B/C) et leurs fills de transition directs
+// (fillAB, fillBC) -- necessaire pour tester la mise en file d'attente
+// d'une requete pendant qu'un Fill precedent joue deja (build_two_section_
+// style, avec seulement mainA/fillAA, ne permet pas de modeliser une
+// vraie chaine de transitions).
+std::shared_ptr<ca::Style> build_three_main_style() {
+    auto style = std::make_shared<ca::Style>();
+    style->beatsPerBar = 4; style->beatUnit = 4; style->ticksPerBeat = 480;
+
+    auto add_section = [&](const std::string& name) {
+        ca::Section section;
+        section.name = name;
+        section.barCount = 1;
+        ca::Part bass; bass.name = "bass"; bass.midiChannel = 2;
+        ca::PatternNote note;
+        note.tick = 0; note.duration = 100; note.pitch = 36;
+        note.velocity = 100; note.role = ca::NoteRole::ChordRoot;
+        bass.notes.push_back(note);
+        section.parts.push_back(bass);
+        style->sections.push_back(section);
+    };
+    add_section("mainA");
+    add_section("mainB");
+    add_section("mainC");
+    add_section("fillAB");
+    add_section("fillBC");
+
+    return style;
+}
+
 }  // namespace
 
 TEST(StyleOrchestrator, RequestSectionNAttendPasLaFinDeMesureImmediatement) {
@@ -595,4 +625,115 @@ TEST(StyleOrchestrator, TicksUntilNextBarDecroitPuisRepasseAZero) {
 
     orch.tick(1420);  // atteint exactement la limite de mesure suivante
     EXPECT_EQ(orch.ticks_until_next_bar(), 0) << "Pile sur la limite -- 0, pas besoin d'attendre une mesure de plus";
+}
+
+TEST(StyleOrchestrator, RequestPendantUnFillEnCoursEstMiseEnFileEtNInterrompRienImmediatement) {
+    // Reproduit exactement le scenario de conception : MainA joue, un clic
+    // sur MainB declenche fillAB (transition), et PENDANT que fillAB joue
+    // encore, un second clic sur MainC est enregistre. La requete vers C
+    // ne doit RIEN changer avant que fillAB ait naturellement fini.
+    arranger::midi_io::FakeMidiPort port;
+    StyleOrchestrator orch(port);
+    orch.set_chord(c_major());
+    orch.set_style(build_three_main_style());  // demarre sur "mainA"
+    ASSERT_EQ(orch.current_section(), "mainA");
+
+    orch.request_section("fillAB", /*once=*/true, /*return_to=*/"mainB");
+    orch.tick(1920);  // bascule vers fillAB
+    ASSERT_EQ(orch.current_section(), "fillAB");
+
+    // Deuxieme demande PENDANT que fillAB joue encore (avant sa propre fin).
+    orch.request_section("fillBC", /*once=*/true, /*return_to=*/"mainC");
+
+    // fillAB ne doit PAS etre interrompu par cette nouvelle demande : il
+    // doit terminer sa propre mesure normalement, atterrir sur mainB.
+    orch.tick(1920);
+    EXPECT_EQ(orch.current_section(), "mainB")
+        << "fillAB doit terminer naturellement sur mainB avant tout enchainement vers C";
+}
+
+TEST(StyleOrchestrator, RequeteEnFileSApplideApresLeRetourNaturelDuFillPrecedent) {
+    arranger::midi_io::FakeMidiPort port;
+    StyleOrchestrator orch(port);
+    orch.set_chord(c_major());
+    orch.set_style(build_three_main_style());
+
+    orch.request_section("fillAB", /*once=*/true, /*return_to=*/"mainB");
+    orch.tick(1920);  // -> fillAB
+    orch.request_section("fillBC", /*once=*/true, /*return_to=*/"mainC");
+    orch.tick(1920);  // fillAB termine naturellement -> mainB (verifie ci-dessus)
+    ASSERT_EQ(orch.current_section(), "mainB");
+
+    // La requete mise en file doit s'appliquer a la limite de mesure SUIVANTE.
+    orch.tick(1920);
+    EXPECT_EQ(orch.current_section(), "fillBC")
+        << "La requete mise en file doit s'appliquer une fois mainB atteint";
+
+    orch.tick(1920);  // fillBC termine naturellement -> mainC
+    EXPECT_EQ(orch.current_section(), "mainC");
+}
+
+TEST(StyleOrchestrator, SeuleLaRequeteLaPlusRecenteEstConserveeEnFile) {
+    // Si l'utilisateur enchaine plusieurs clics avant la fin du Fill en
+    // cours, seule la DERNIERE demande doit survivre -- pas une file de
+    // plusieurs requetes empilees.
+    arranger::midi_io::FakeMidiPort port;
+    StyleOrchestrator orch(port);
+    orch.set_chord(c_major());
+    orch.set_style(build_three_main_style());
+
+    orch.request_section("fillAB", /*once=*/true, /*return_to=*/"mainB");
+    orch.tick(1920);  // -> fillAB
+
+    orch.request_section("mainA");         // premiere demande en file (ecrasee ensuite)
+    orch.request_section("fillBC", /*once=*/true, /*return_to=*/"mainC");  // la derniere doit gagner
+
+    orch.tick(1920);  // fillAB -> mainB (naturel)
+    ASSERT_EQ(orch.current_section(), "mainB");
+    orch.tick(1920);  // applique la requete en file -- doit etre fillBC, pas mainA
+    EXPECT_EQ(orch.current_section(), "fillBC");
+}
+
+TEST(StyleOrchestrator, ArretMisEnFilePendantUnFillNInterromptRienImmediatement) {
+    arranger::midi_io::FakeMidiPort port;
+    StyleOrchestrator orch(port);
+    orch.set_chord(c_major());
+    orch.set_style(build_three_main_style());
+
+    bool stop_callback_called = false;
+    orch.set_on_stop_requested([&] { stop_callback_called = true; });
+
+    orch.request_section("fillAB", /*once=*/true, /*return_to=*/"mainB");
+    orch.tick(1920);  // -> fillAB
+    orch.request_stop_at_bar_boundary();
+
+    orch.tick(1920);  // fillAB doit terminer naturellement sur mainB, PAS s'arreter ici
+    EXPECT_EQ(orch.current_section(), "mainB");
+    EXPECT_FALSE(orch.stopped()) << "L'arret ne doit pas couper court le Fill en cours";
+    EXPECT_FALSE(stop_callback_called);
+
+    orch.tick(1920);  // l'arret mis en file s'applique maintenant
+    EXPECT_TRUE(orch.stopped());
+    EXPECT_TRUE(stop_callback_called);
+}
+
+TEST(StyleOrchestrator, RequeteEnFileAbandonneeSiLeRetourNaturelEstUnArretComplet) {
+    // Cas limite volontairement simplifie (voir commentaire dans
+    // handle_bar_boundary) : si le Fill/Ending en cours se termine par un
+    // arret complet (pas de return_to), toute requete mise en file est
+    // abandonnee plutot que de "ressusciter" la lecture.
+    arranger::midi_io::FakeMidiPort port;
+    StyleOrchestrator orch(port);
+    orch.set_chord(c_major());
+    orch.set_style(build_three_main_style());
+
+    orch.request_section("fillAB", /*once=*/true, /*return_to=*/"");  // pas de retour -> arret naturel
+    orch.tick(1920);  // -> fillAB
+    orch.request_section("mainC");  // mise en file pendant fillAB
+
+    orch.tick(1920);  // fillAB termine sans retour -> arret complet
+    EXPECT_TRUE(orch.stopped());
+
+    orch.tick(1920);  // la requete en file ne doit PAS ressusciter la lecture
+    EXPECT_TRUE(orch.stopped()) << "Une requete en file ne doit pas annuler un arret naturel deja engage";
 }

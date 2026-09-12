@@ -71,6 +71,7 @@
 #include "section_navigation/section_navigation.hpp"
 #include "style_orchestrator/chord_bridge.hpp"
 #include "style_orchestrator/style_orchestrator.hpp"
+#include "style_overrides/style_overrides.hpp"
 #include "Arranger/StyParser.h"
 
 using namespace arranger;
@@ -192,13 +193,18 @@ struct SharedState {
 // .sty lui-meme, plus jamais aux fichiers intermediaires depuis
 // l'integration de cadenza_core (StyParser lit directement le .sty).
 std::filesystem::path find_sty_file(const std::filesystem::path& style_dir) {
+    // .prs (Pro Style, certains claviers Yamaha comme le PSR-S910) utilise
+    // EXACTEMENT le meme format binaire interne que .sty (verifie -- en-tete
+    // MIDI standard + marqueur "SFF1" identique, StyParser le lit sans
+    // aucune conversion). Meme priorite que .sty, pas de renommage
+    // necessaire cote utilisateur.
     for (const auto& entry : std::filesystem::directory_iterator(style_dir)) {
         if (!entry.is_regular_file()) continue;
         auto ext = entry.path().extension().string();
         std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return std::tolower(c); });
-        if (ext == ".sty") return entry.path();
+        if (ext == ".sty" || ext == ".prs") return entry.path();
     }
-    throw std::runtime_error("Aucun fichier .sty trouvé dans " + style_dir.string());
+    throw std::runtime_error("Aucun fichier .sty ou .prs trouvé dans " + style_dir.string());
 }
 
 // Charge un style directement depuis son .sty (StyParser, cadenza_core) --
@@ -220,7 +226,21 @@ std::shared_ptr<cadenza::arranger::Style> load_style_from_directory(const std::f
     if (!result.ok) {
         throw std::runtime_error("Échec du chargement de " + sty_path.string() + ": " + result.error);
     }
-    return std::make_shared<cadenza::arranger::Style>(std::move(result.style));
+    auto style = std::make_shared<cadenza::arranger::Style>(std::move(result.style));
+
+    // Correction manuelle d'instrument par style (voir style_overrides.hpp)
+    // -- cas reel trouve a l'ecoute sur Chicago12bar/introB : etiquette
+    // CASM incoherente avec le Program Change reellement embarque. N'a
+    // aucun effet si <style_dir>/style_meta.json est absent ou ne contient
+    // pas de cle "instrument_overrides" (immense majorite des styles).
+    const int n_overridden = style_overrides::apply_instrument_overrides(
+        *style, style_dir / "style_meta.json");
+    if (n_overridden > 0) {
+        std::cout << n_overridden << " canal(-aux) corrige(s) par style_meta.json pour "
+                  << style_dir.filename().string() << "\n";
+    }
+
+    return style;
 }
 
 int main(int argc, char** argv) {
@@ -298,6 +318,23 @@ int main(int argc, char** argv) {
             [&status_sender](const std::string& name) { status_sender.send_transport_state(name); });
         shared.orchestrator->set_on_stop_requested([&shared, &status_sender] {
             shared.mode = PlaybackMode::Idle;
+            // Voir decision utilisateur : apres la fin d'un ENDING (et
+            // seulement dans ce cas -- pas un arret sans Ending), MAIN A
+            // redevient la selection par defaut pour le prochain demarrage.
+            // current_section() conserve encore le nom de la derniere
+            // section jouee a cet instant precis (aucun switch_to_section
+            // n'a lieu dans la branche "retour vide" de
+            // handle_bar_boundary avant que ce callback ne soit appele).
+            if (shared.orchestrator->current_section().rfind("ending", 0) == 0) {
+                shared.selected_main_letter = "A";
+                shared.active_main_letter = "A";
+            }
+            // Bug reel trouve sur materiel : sans ce reset, enabled_ reste a
+            // true apres un arret, donc le "rattrapage" de set_enabled(true)
+            // (voir fix65 -- was_disabled doit etre vrai pour declencher
+            // on_section_changed_) ne se produit plus jamais a partir du
+            // DEUXIEME StartCommand.
+            shared.orchestrator->set_enabled(false);
             status_sender.send_transport_state("");  // eteint l'afficheur de section cote dashboard
         });
 
@@ -442,7 +479,19 @@ int main(int argc, char** argv) {
                             lower_chord_tracker.set_sustain_mode(cmd.enabled);
                             upper_chord_tracker.set_sustain_mode(cmd.enabled);
                         } else if constexpr (std::is_same_v<T, osc_control::SelectStyleCommand>) {
-                            if (cmd.style_id == shared.style->id) {
+                            // Verrouillage : changer de style pendant que
+                            // l'arrangeur joue n'a pas de sens musicalement
+                            // (coupe net tout ce qui est en cours) -- voir
+                            // decision utilisateur. Le dashboard desactive
+                            // deja les selecteurs pendant la lecture (voir
+                            // main_window.py), cette verification cote
+                            // moteur est une securite supplementaire, au
+                            // cas ou une commande arriverait quand meme
+                            // (ex. defaut d'affichage, autre client OSC).
+                            if (shared.mode == PlaybackMode::Arranger) {
+                                std::cout << "SelectStyleCommand ignore : l'arrangeur joue (STOP requis avant "
+                                             "de changer de style)\n";
+                            } else if (cmd.style_id == shared.style->id) {
                                 std::cout << "Style déjà actif: " << cmd.style_id << " (rien à faire)\n";
                             } else {
                                 try {
@@ -470,6 +519,11 @@ int main(int argc, char** argv) {
                                     new_orchestrator->set_on_stop_requested(
                                         [&shared, &status_sender] {
                                             shared.mode = PlaybackMode::Idle;
+                                            if (shared.orchestrator->current_section().rfind("ending", 0) == 0) {
+                                                shared.selected_main_letter = "A";
+                                                shared.active_main_letter = "A";
+                                            }
+                                            shared.orchestrator->set_enabled(false);  // voir commentaire plus haut
                                             status_sender.send_transport_state("");
                                         });
 

@@ -142,6 +142,17 @@ void StyleOrchestrator::set_section(const std::string& name, bool once, const st
 }
 
 void StyleOrchestrator::request_section(const std::string& name, bool once, const std::string& return_to) {
+    if (current_once_) {
+        // Un one-shot (Fill/Intro/Ending) joue deja -- mise en file plutot
+        // qu'ecrasement direct de pending_* (voir header pour le
+        // raisonnement complet).
+        queued_section_ = name;
+        queued_once_ = once;
+        queued_return_ = return_to;
+        queued_stop_ = false;
+        has_queued_ = true;
+        return;
+    }
     pending_section_ = name;
     pending_once_ = once;
     pending_return_ = return_to;
@@ -151,6 +162,11 @@ void StyleOrchestrator::request_section(const std::string& name, bool once, cons
 }
 
 void StyleOrchestrator::request_stop_at_bar_boundary() {
+    if (current_once_) {
+        has_queued_ = true;
+        queued_stop_ = true;
+        return;
+    }
     has_pending_ = false;
     pending_stop_ = true;
 }
@@ -158,6 +174,7 @@ void StyleOrchestrator::request_stop_at_bar_boundary() {
 void StyleOrchestrator::cancel_section_request() {
     has_pending_ = false;
     pending_stop_ = false;
+    has_queued_ = false;
 }
 
 void StyleOrchestrator::set_chord(const cadenza::midi::Chord& chord) {
@@ -300,11 +317,38 @@ bool StyleOrchestrator::handle_bar_boundary() {
         if (current_return_.empty()) {
             current_once_ = false;
             stop = true;
+            // Retour naturel = arret complet (ex. fin d'ENDING) : toute
+            // requete en file est abandonnee plutot que de "ressusciter"
+            // la lecture apres un arret deja engage -- cas volontairement
+            // non gere autrement, cf. discussion de conception (les
+            // scenarios explicitement couverts sont tous des transitions
+            // pendant une lecture active, pas apres un arret naturel).
+            has_queued_ = false;
         } else {
             for (const auto& a : active_) port_.send_output({a.channel, a.note, 0, false});
             active_.clear();
             switch_to_section(current_return_, false, "");
             changed = true;
+            // Promeut une requete mise en file pendant que ce one-shot
+            // jouait (voir request_section()/request_stop_at_bar_boundary())
+            // -- s'applique au PROCHAIN appel de handle_bar_boundary (pas
+            // immediatement ici), exactement comme n'importe quelle
+            // requete pending_* normale : le retour naturel de ce
+            // one-shot (MAIN, souvent) joue au moins une mesure avant
+            // d'enchainer.
+            if (has_queued_) {
+                has_queued_ = false;
+                if (queued_stop_) {
+                    pending_stop_ = true;
+                    has_pending_ = false;
+                } else {
+                    pending_section_ = queued_section_;
+                    pending_once_ = queued_once_;
+                    pending_return_ = queued_return_;
+                    pending_stop_ = false;
+                    has_pending_ = true;
+                }
+            }
         }
     }
 
