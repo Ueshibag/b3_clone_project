@@ -1876,7 +1876,23 @@ StyParseResult parseStyBytes(const std::vector<uint8_t>& bytes,
             // fades in late ("delay") and sounds muddy. Give it a faster, tighter
             // synth-strings patch and cut the reverb/chorus wash. (Users can still
             // pick any other instrument for this strip from the mixer.)
-            if (!part.percussion && part.name == "pad") {
+            //
+            // CONDITION AJOUTEE (bug reel trouve a l'ecoute, sur plusieurs dizaines
+            // de styles Yamaha PSR/Tyros) : ce remplacement etait applique SANS
+            // CONDITION a tout canal de role "pad", quel que soit son instrument
+            // D'ORIGINE -- confirme par lecture directe du fichier MIDI brut (pas
+            // seulement notre propre extraction) : Chicago12bar a reellement
+            // program=27 (Electric Clean Guitar) sur ce canal, Calypso a
+            // program=114 (Steel Drums), tous deux ecrases par ce bloc vers 50
+            // (Synth Strings) alors que l'instrument d'origine n'a jamais ete des
+            // cordes. Le raisonnement ci-dessus (ameliorer un "String Ensemble"
+            // mou) ne s'applique que si le pad EST DEJA une cordes a l'origine --
+            // pas a n'importe quel autre instrument. part.program contient deja a
+            // ce stade la valeur dominante extraite du fichier (voir plus haut,
+            // dominantPreset()), donc verifiable ici avant tout remplacement.
+            const bool pad_was_already_strings =
+                part.program && *part.program >= 40 && *part.program <= 51;
+            if (!part.percussion && part.name == "pad" && pad_was_already_strings) {
                 part.bankMsb = 0;
                 part.bankLsb = 0;
                 part.program = 50;   // GM Synth Strings 1 — quicker attack than 48
