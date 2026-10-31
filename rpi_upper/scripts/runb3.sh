@@ -23,7 +23,22 @@ export DISPLAY=:0
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/b3_lib.sh"
-: > "$B3_LOG_FILE"
+
+# Rotation des logs : on garde les LOG_KEEP derniers demarrages (fichier.1 =
+# le precedent, fichier.2 = celui d'avant...) au lieu d'ecraser le log a
+# chaque lancement. Le log courant repart vide a chaque demarrage.
+LOG_KEEP=5
+rotate_log() {
+    local f="$1" i
+    if [ -s "$f" ]; then
+        for ((i = LOG_KEEP - 1; i >= 1; i--)); do
+            [ -f "$f.$i" ] && mv -f "$f.$i" "$f.$((i + 1))"
+        done
+        mv -f "$f" "$f.1"
+    fi
+    : > "$f"
+}
+rotate_log "$B3_LOG_FILE"
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -79,8 +94,8 @@ FLUIDSYNTH_BIN="/usr/bin/fluidsynth"
 SOUNDFONT_PATH="/home/pi/soundfonts/ColomboGMGS2.sf2"
 FLUIDSYNTH_MIDI_CLIENT_NAME="fluidsynth_arranger"  # passe a fluidsynth mais n'affecte pas le nom du port pw-link (voir FLUIDSYNTH_MIDI_IN_PATTERN plus bas)
 FLUIDSYNTH_LOG_FILE="$B3_LOG_DIR/fluidsynth.log"
-: > "$FLUIDSYNTH_LOG_FILE"
-: > "$ARRANGER_LOG_FILE"
+rotate_log "$FLUIDSYNTH_LOG_FILE"
+rotate_log "$ARRANGER_LOG_FILE"
 
 # --- pw-link port patterns (replace qpwgraph) -------------------------------
 # These are matched with `grep -F` against the output of `pw-link -o`/`-i`,

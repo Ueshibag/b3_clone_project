@@ -16,6 +16,7 @@ connecter à ces signaux sans se soucier du threading.
 
 from __future__ import annotations
 
+import inspect
 import logging
 import threading
 from typing import Optional
@@ -41,11 +42,16 @@ class ArrangerOscClient(QObject):
     tempo_changed = Signal(float)
     instrument_changed = Signal(str, bool)
     beat_changed = Signal(int)
+    # Ordre d'arret du Pi lower, emis uniquement quand il vient du Pi upper
+    # (bouton SHUTDOWN du GUI upper) -- voir _on_system_shutdown.
+    shutdown_requested = Signal()
 
     def __init__(self, host: str, port: int, listen_port: int = 9001,
                  parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
         self._client = SimpleUDPClient(host, port)
+        # Seul le Pi upper (adresse du moteur) peut ordonner l'arret.
+        self._shutdown_sender_ips = {host, "127.0.0.1"}
 
         self._dispatcher = Dispatcher()
         self._dispatcher.map("/arrangeur/status/transport_state", self._on_transport_state)
@@ -53,9 +59,27 @@ class ArrangerOscClient(QObject):
         self._dispatcher.map("/arrangeur/status/tempo", self._on_tempo)
         self._dispatcher.map("/arrangeur/status/instrument", self._on_instrument)
         self._dispatcher.map("/arrangeur/status/beat", self._on_beat)
+        self._map_system_shutdown()
 
         self._server = ThreadingOSCUDPServer(("0.0.0.0", listen_port), self._dispatcher)
         self._server_thread: Optional[threading.Thread] = None
+
+    def _map_system_shutdown(self) -> None:
+        """Associe /system/shutdown avec filtrage sur l'IP de l'expediteur
+        (python-osc >= 1.8 : needs_reply_address). Sur une version plus
+        ancienne, on retombe sur un handler sans filtrage IP : seul le jeton
+        du message protege alors contre un envoi accidentel."""
+        try:
+            accepts = "needs_reply_address" in inspect.signature(self._dispatcher.map).parameters
+        except (TypeError, ValueError):
+            accepts = False
+        if accepts:
+            self._dispatcher.map("/system/shutdown", self._on_system_shutdown_from,
+                                 needs_reply_address=True)
+        else:
+            logger.warning("python-osc sans needs_reply_address : /system/shutdown "
+                           "accepte sans filtrage d'adresse IP")
+            self._dispatcher.map("/system/shutdown", self._on_system_shutdown_anon)
 
     def start_listening(self) -> None:
         """Démarre l'écoute des messages de statut sur un thread dédié --
@@ -92,6 +116,22 @@ class ArrangerOscClient(QObject):
 
     def _on_beat(self, address: str, beat_index) -> None:
         self.beat_changed.emit(int(beat_index))
+
+    SHUTDOWN_TOKEN = "b3-shutdown"
+
+    def _on_system_shutdown_from(self, client_address, address: str, *args) -> None:
+        ip = client_address[0]
+        if ip not in self._shutdown_sender_ips:
+            logger.warning("/system/shutdown ignore : expediteur %s non autorise", ip)
+            return
+        self._on_system_shutdown_anon(address, *args)
+
+    def _on_system_shutdown_anon(self, address: str, *args) -> None:
+        if not args or args[0] != self.SHUTDOWN_TOKEN:
+            logger.warning("/system/shutdown ignore : jeton absent ou incorrect")
+            return
+        logger.info("Ordre d'arret recu du Pi upper")
+        self.shutdown_requested.emit()
 
     # --- Commandes envoyées au moteur ---------------------------------------
 

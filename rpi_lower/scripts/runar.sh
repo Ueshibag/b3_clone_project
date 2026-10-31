@@ -14,6 +14,23 @@ export HOME="/home/pi"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/ar_lib.sh"
 
+# Rotation du log : on garde les LOG_KEEP derniers demarrages (fichier.1 = le
+# precedent, fichier.2 = celui d'avant...) au lieu de les accumuler dans un
+# seul fichier. Le log courant repart vide a chaque lancement. A faire avant
+# le premier appel a log(), qui ecrit dans AR_LOG_FILE.
+LOG_KEEP=5
+rotate_log() {
+    local f="$1" i
+    if [ -s "$f" ]; then
+        for ((i = LOG_KEEP - 1; i >= 1; i--)); do
+            [ -f "$f.$i" ] && mv -f "$f.$i" "$f.$((i + 1))"
+        done
+        mv -f "$f" "$f.1"
+    fi
+    : > "$f"
+}
+rotate_log "$AR_LOG_FILE"
+
 UI_DIR="$HOME/midi_arranger/ui"
 DASHBOARD_PYTHON="$UI_DIR/.venv/bin/python"
 

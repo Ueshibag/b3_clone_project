@@ -10,6 +10,7 @@ actions on the GUI as well as incoming MIDI messages from the Arduino DUE
 import atexit
 import logging
 import math
+import os
 import platform
 import socket
 import subprocess
@@ -126,6 +127,15 @@ RESET_CMD = "R"
 SHUTDOWN_CMD = "S"
 SYNC_BYTE = "X"
 
+# Extinction du Pi lower : message OSC /system/shutdown (UDP) vers le
+# dashboard, qui n'obeit qu'a l'adresse IP de ce Pi upper.
+LOWER_PI_HOST = "192.168.10.107"
+LOWER_PI_OSC_PORT = 9001
+LOWER_PI_SHUTDOWN_ADDRESS = "/system/shutdown"
+LOWER_PI_SHUTDOWN_TOKEN = "b3-shutdown"
+LOWER_PI_SHUTDOWN_SENDS = 2          # UDP sans accuse : on envoie 2 fois
+LOWER_PI_SHUTDOWN_GAP_S = 0.2
+
 # ---------------------------------------------------------------------------
 # The Arduino's handshaking acknowledge is a MIDI message
 # ---------------------------------------------------------------------------
@@ -176,6 +186,31 @@ def get_volume_from_progress(p: float) -> int:
     a, b, c = 0.00016, -0.006, -p
     v = (-b + math.sqrt(b * b - 4 * a * c)) / (2 * a)
     return max(VOLUME_MIN, min(VOLUME_MAX, round(v)))
+
+
+def _osc_pad(data: bytes) -> bytes:
+    """Termine par un NUL puis complete a un multiple de 4 octets (OSC 1.0)."""
+    return data + b"\x00" * (4 - len(data) % 4)
+
+
+def send_lower_pi_shutdown() -> None:
+    """Demande au Pi lower de s'eteindre (OSC /system/shutdown, 1 argument
+    chaine = jeton). Paquet OSC encode a la main : pas de dependance
+    python-osc sur ce Pi. Ne leve jamais : un Pi lower absent ne doit pas
+    empecher l'extinction du Pi upper."""
+    packet = (_osc_pad(LOWER_PI_SHUTDOWN_ADDRESS.encode())
+              + _osc_pad(b",s")
+              + _osc_pad(LOWER_PI_SHUTDOWN_TOKEN.encode()))
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            for i in range(LOWER_PI_SHUTDOWN_SENDS):
+                if i:
+                    time.sleep(LOWER_PI_SHUTDOWN_GAP_S)
+                sock.sendto(packet, (LOWER_PI_HOST, LOWER_PI_OSC_PORT))
+        logger.info("Ordre d'arret envoye au Pi lower", extra={"class_name": "B3Controller"})
+    except OSError as exc:
+        logger.error("Envoi de l'ordre d'arret au Pi lower impossible : %s", exc,
+                     extra={"class_name": "B3Controller"})
 
 
 def send_arduino_cmd(cmd: str) -> None:
@@ -599,6 +634,7 @@ class B3Controller:
         """
         logger.info("Shutting down...", extra={"class_name": self.__class__.__name__})
         send_arduino_cmd(SHUTDOWN_CMD)
+        send_lower_pi_shutdown()
 
         if self.gui is not None:
             self.gui.shutdown_sequence_done.clear()
@@ -607,6 +643,11 @@ class B3Controller:
             # (6s), with a security margin for the case where the Qt thread would be
             # abnormally slow -- we do not want to block forever here.
             self.gui.shutdown_sequence_done.wait(timeout=8.0)
+
+        # Les dernieres lignes de log doivent etre sur la carte SD AVANT
+        # l'extinction : on vide les handlers puis on force l'ecriture disque.
+        logging.shutdown()
+        os.sync()
 
         result = subprocess.run(["sudo", "shutdown", "-h", "now"], check=False)
         if result.returncode != 0:

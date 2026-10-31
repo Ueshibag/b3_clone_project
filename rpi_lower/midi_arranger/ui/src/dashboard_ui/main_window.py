@@ -26,6 +26,8 @@ from __future__ import annotations
 import json
 import logging
 import re
+import subprocess
+import threading
 from pathlib import Path
 from typing import Optional
 
@@ -266,6 +268,7 @@ class ArrangerWindow(QWidget):
         self.osc.transport_state_changed.connect(self._on_engine_transport_state)
         self.osc.tempo_changed.connect(self._on_engine_tempo)
         self.osc.beat_changed.connect(self.set_current_beat)
+        self.osc.shutdown_requested.connect(self._on_shutdown_requested)
 
         # Catalogue reel (voir load_style_catalog) -- vide si le fichier n'a
         # pas encore ete genere/deploye, gere sans planter (voir ci-dessus).
@@ -319,6 +322,22 @@ class ArrangerWindow(QWidget):
 
         self.osc.chord_changed.connect(self.chord_display.set_text)
         self.osc.start_listening()
+
+    def _on_shutdown_requested(self) -> None:
+        """Le Pi upper a demande l'extinction (son bouton SHUTDOWN) : on
+        eteint ce Pi, en dehors du thread Qt pour ne pas figer l'affichage."""
+        if getattr(self, "_shutdown_started", False):
+            return
+        self._shutdown_started = True
+        logger.info("Arret du Pi lower demande par le Pi upper")
+
+        def _run() -> None:
+            rc = subprocess.run(["sudo", "-n", "shutdown", "-h", "now"], check=False).returncode
+            if rc != 0:
+                logger.error("shutdown a echoue (code %d) -- verifier sudoers", rc)
+                self._shutdown_started = False
+
+        threading.Thread(target=_run, daemon=True).start()
 
     def closeEvent(self, event) -> None:  # noqa: N802 (override Qt)
         self.osc.stop_listening()

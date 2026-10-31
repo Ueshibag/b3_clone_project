@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
 
 from PySide6.QtWidgets import QApplication
@@ -22,8 +23,25 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def configure_logging() -> None:
+    """Meme format que le Pi upper (logging.conf). Ecrit sur stdout :
+    runar.sh redirige stdout/stderr vers $AR_LOG_FILE, qui devient ainsi le
+    fichier de log unique de ce Pi (avec les tracebacks et messages Qt).
+    StreamHandler vide son tampon a chaque message : rien n'est perdu si le
+    Pi s'eteint juste apres."""
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s: %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+        stream=sys.stdout,
+    )
+
+
 def main() -> None:
+    configure_logging()
     args = parse_args()
+    logging.getLogger("dashboard_ui").info(
+        "=== dashboard_ui: startup (engine %s:%d) ===", args.engine_host, args.engine_port)
 
     app = QApplication(sys.argv)
     theme.configure_ui_scale(app)  # doit tourner avant toute construction de widget
