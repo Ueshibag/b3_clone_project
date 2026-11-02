@@ -25,13 +25,14 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import subprocess
 import threading
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QStackedWidget,
     QSpacerItem, QSizePolicy,
@@ -48,6 +49,9 @@ from .vintage.led_indicator import BeatLedRow
 from .vintage.linear_slider import LinearSlider
 from .vintage.swipe_navigator import SwipeNavigator
 from .osc_client import ArrangerOscClient
+from .overlays import (
+    ScreenOverlay, WELCOME_IMAGE, SHUTTING_DOWN_IMAGE, BYE_IMAGE, SCREEN_DURATION_MS,
+)
 
 logger = logging.getLogger("dashboard_ui")
 
@@ -323,21 +327,54 @@ class ArrangerWindow(QWidget):
         self.osc.chord_changed.connect(self.chord_display.set_text)
         self.osc.start_listening()
 
+        # Ecran Welcome (meme image que le Pi upper). Cree EN DERNIER pour
+        # etre au-dessus de tout le reste ; affiche des maintenant (pas de
+        # flash de l'interface), la minuterie de 3 s ne demarre qu'au premier
+        # showEvent -- voir showEvent. Redimensionne dans resizeEvent.
+        self._overlay = ScreenOverlay(self)
+        self._overlay.show_image(WELCOME_IMAGE)
+        self._welcome_timer_started = False
+
     def _on_shutdown_requested(self) -> None:
-        """Le Pi upper a demande l'extinction (son bouton SHUTDOWN) : on
-        eteint ce Pi, en dehors du thread Qt pour ne pas figer l'affichage."""
+        """Le Pi upper a demande l'extinction (son bouton SHUTDOWN) : meme
+        sequence que sur l'upper -- "Shutting down" 3 s, "Bye" 3 s -- puis
+        extinction de ce Pi. Appele sur le thread Qt (signal) ; la commande
+        shutdown tourne dans un thread a part pour ne pas figer l'affichage."""
         if getattr(self, "_shutdown_started", False):
             return
         self._shutdown_started = True
         logger.info("Arret du Pi lower demande par le Pi upper")
 
+        # Une eventuelle minuterie Welcome encore en cours ne doit pas
+        # cacher l'ecran de fin.
+        self._welcome_timer_started = True
+        self._overlay.show_for(SHUTTING_DOWN_IMAGE, SCREEN_DURATION_MS, then=self._show_bye_screen)
+
+    def _show_bye_screen(self) -> None:
+        self._overlay.show_for(BYE_IMAGE, SCREEN_DURATION_MS, then=self._run_system_shutdown)
+
+    def _run_system_shutdown(self) -> None:
         def _run() -> None:
+            logging.shutdown()   # vide les handlers avant l'extinction
+            os.sync()
             rc = subprocess.run(["sudo", "-n", "shutdown", "-h", "now"], check=False).returncode
             if rc != 0:
                 logger.error("shutdown a echoue (code %d) -- verifier sudoers", rc)
                 self._shutdown_started = False
 
         threading.Thread(target=_run, daemon=True).start()
+
+    def _hide_welcome_screen(self) -> None:
+        # Ne cache pas l'overlay si la sequence d'arret a pris le relais.
+        if not getattr(self, "_shutdown_started", False):
+            self._overlay.hide()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (override Qt)
+        super().resizeEvent(event)
+        # showFullScreen() redimensionne la fenetre apres coup : l'overlay
+        # doit suivre, sinon il ne couvre pas tout l'ecran.
+        if getattr(self, "_overlay", None) is not None:
+            self._overlay.fit_to_parent()
 
     def closeEvent(self, event) -> None:  # noqa: N802 (override Qt)
         self.osc.stop_listening()
@@ -354,6 +391,9 @@ class ArrangerWindow(QWidget):
         # remontree.
         self._center_volume_rows()
         self._align_style_rows_with_tempo()
+        if not self._welcome_timer_started:
+            self._welcome_timer_started = True
+            QTimer.singleShot(SCREEN_DURATION_MS, self._hide_welcome_screen)
 
     def _align_style_rows_with_tempo(self) -> None:
         """Ajuste self._style_top_spacer/_style_mid_spacer pour que le
