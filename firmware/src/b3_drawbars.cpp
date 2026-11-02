@@ -133,6 +133,9 @@ byte dbar_pos[9] = { 127, 110, 92, 79, 63, 47, 31, 15, 0 };
 
 uint8_t analogPins[8] = { A0, A1, A2, A3, A4, A5, A6, A7 };
 
+// Defined further down; needed by send_drawbars_initial_position()
+static void scan_drawbars(bool notify);
+
 void init_drawbars(void) {
 
     #ifdef DEBUG
@@ -200,6 +203,10 @@ void send_drawbars_initial_position(void) {
     #ifdef DEBUG
         LOG_ENTER();
     #endif
+
+    // Measure every drawbar first: pos_new[] is still DRAWBAR_POS_INIT (255)
+    // at this point, which is not a valid index into dbar_pos[].
+    scan_drawbars(false);
 
     send_drawbars_positions(rc.UPPER_A);
     send_drawbars_positions(rc.LOWER_A);
@@ -392,110 +399,51 @@ void send_drawbars_positions(String preset) {
 }
 
 
+// Number of readings per analog pin. A0, A2, A3, A4, A6 go through a CD4051B
+// multiplexer; A1, A5, A7 are the 9th drawbar of a board (read directly).
+//   board 1: A0 (8 mux) + A1        -> idx  0..8   Upper A
+//   board 2: A2 (8 mux) + A3 (3 mux)-> idx  9..19  Upper B + 2 pedal drawbars
+//   board 3: A4 (8 mux) + A5        -> idx 20..28  Lower A
+//   board 4: A6 (8 mux) + A7        -> idx 29..37  Lower B
+static const uint8_t DRAWBARS_PER_ANALOG_PIN[8] = { 8, 1, 8, 3, 8, 1, 8, 1 };
+
+// Reads one drawbar, stores its position and, if notify is true, reacts to a change.
+static void scan_one_drawbar(int idx, uint8_t analog_pin, bool notify) {
+
+    analogRead(analog_pin);  // dummy read: lets the ADC sample-and-hold settle after a channel change
+    int anlgMeasure = analogRead(analog_pin);
+    store_drawbar_position(anlgMeasure, idx);
+
+    if (notify && pos_new[idx] != pos_old[idx])
+        on_drawbar_move(idx);
+}
+
+// Scans all NB_DRAWBARS drawbars.
+// notify = false: only fills pos_new[] (used before the initial positions are sent)
+// notify = true : also sends MIDI for every drawbar that moved
+static void scan_drawbars(bool notify) {
+
+    int idx = 0;
+
+    for (int p = 0; p < 8; p++) {
+
+        const uint8_t count = DRAWBARS_PER_ANALOG_PIN[p];
+
+        if (count == 1) {
+            scan_one_drawbar(idx++, analogPins[p], notify);
+        } else {
+            for (int mux = 0; mux < count; mux++) {
+                select_drawbar(mux);
+                delayMicroseconds(1000);  // mux + pot settling time
+                scan_one_drawbar(idx++, analogPins[p], notify);
+            }
+        }
+    }
+}
+
 void send_active_moved_drawbars_settings() {
 
-    int idx = 0;  // drawbar index
-    int anlgMeasure = 0;
-
-    //                       -- UPPER --    BASS    --- LOWER ---
-    // drawbars array index [0..8][9..17] [18..19] [20..28][29..37]
-
-    // =================================  Board 1  ==================================
-
-    for (int mux = 0; mux <= 7; mux++) {
-
-        select_drawbar(mux);
-        delayMicroseconds(1000);
-        anlgMeasure = analogRead(analogPins[0]);
-        store_drawbar_position(anlgMeasure, idx);
-
-        if (pos_new[idx] != pos_old[idx])
-            on_drawbar_move(idx);
-
-        idx++;
-    }
-
-    anlgMeasure = analogRead(analogPins[1]);
-    store_drawbar_position(anlgMeasure, idx);
-
-    if (pos_new[idx] != pos_old[idx])
-        on_drawbar_move(idx);
-
-    idx++;
-
-    // =================================  Board 2  ==================================
-
-    for (int mux = 0; mux <= 7; mux++) {
-
-        select_drawbar(mux);
-        delayMicroseconds(1000);
-        anlgMeasure = analogRead(analogPins[2]);
-        store_drawbar_position(anlgMeasure, idx);
-
-        if (pos_new[idx] != pos_old[idx])
-            on_drawbar_move(idx);
-
-        idx++;
-    }
-
-    for (int mux = 0; mux <= 2; mux++) {
-
-        select_drawbar(mux);
-        delayMicroseconds(1000);
-        anlgMeasure = analogRead(analogPins[3]);
-        store_drawbar_position(anlgMeasure, idx);
-
-        if (pos_new[idx] != pos_old[idx])
-            on_drawbar_move(idx);
-
-        idx++;
-    }
-
-    return;
-
-    // =================================  Board 3  ==================================
-    
-    for (int mux = 0; mux <= 7; mux++) {
-
-        select_drawbar(mux);
-        delayMicroseconds(1000);
-        anlgMeasure = analogRead(analogPins[4]);
-        store_drawbar_position(anlgMeasure, idx);
-
-        if (pos_new[idx] != pos_old[idx])
-            on_drawbar_move(idx);
-
-        idx++;
-    }
-
-    anlgMeasure = analogRead(analogPins[5]);
-    store_drawbar_position(anlgMeasure, idx);
-
-    if (pos_new[idx] != pos_old[idx])
-        on_drawbar_move(idx);
-
-    idx++;
-
-    // =================================  Board 4  ==================================
-
-    for (int mux = 0; mux <= 7; mux++) {
-
-        select_drawbar(mux);
-        delayMicroseconds(1000);
-        anlgMeasure = analogRead(analogPins[6]);
-        store_drawbar_position(anlgMeasure, idx);
-
-        if (pos_new[idx] != pos_old[idx])
-            on_drawbar_move(idx);
-
-        idx++;
-    }
-
-    anlgMeasure = analogRead(analogPins[7]);
-    store_drawbar_position(anlgMeasure, idx);
-
-    if (pos_new[idx] != pos_old[idx])
-        on_drawbar_move(idx);
+    scan_drawbars(true);
 }
 
 
@@ -509,10 +457,9 @@ const int DRAWBAR_BAND_UPPER[9] = {  63, 191, 319, 447, 575, 703, 831, 959, 1023
 // Hysteresis margin, in raw ADC counts (10-bit ADC, 0-1023), added on both
 // sides of the current band before a reading is considered to have left
 // it. NOTE: tuned generously because the mux settling time was reduced
-// from delay(10) to delayMicroseconds(100) -- a ~100x shorter settling
-// window leaves much less margin for the analog signal (mux + pot wiring)
-// to stabilize, so more measurement noise is expected right at a band
-// edge. Verify empirically (e.g. log raw analogRead() values at rest on a
+// from delay(10) to delayMicroseconds(1000) -- a shorter settling window
+// leaves less margin for the analog signal (mux + pot wiring) to stabilize,
+// so more measurement noise is expected right at a band edge. Verify empirically (e.g. log raw analogRead() values at rest on a
 // few drawbars in DEBUG) and reduce this if it turns out unnecessarily
 // large for your hardware.
 const int DRAWBAR_HYST_MARGIN = 16;
@@ -570,6 +517,10 @@ void store_drawbar_position(int anlgMeasure, int idx) {
 
 
 void on_drawbar_move(int idx) {
+
+    // Safety net: never index dbar_pos[] with a position that was not measured
+    if (pos_new[idx] > 8)
+        return;
 
     #ifdef DEBUG
         Serial.print("Drawbar index ");
