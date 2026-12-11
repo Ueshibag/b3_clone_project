@@ -39,19 +39,75 @@ const uint8_t LESLIE =      A9;
 
 const uint8_t CTRL_INIT = 127;
 
-const uint8_t VOLUME_CONTROL = 7;  // expression pedal controller
+const uint8_t EXPR_PEDAL_CTRL = 7;  // expression pedal controller
 
-// percussion volume
+// Overdrive MIDI CC Controller
+const uint8_t OVERDRIVE_CTRL = 65;
+
+// Overdrive On/Off
+const uint8_t OVERDRIVE_ON =  127;
+const uint8_t OVERDRIVE_OFF = 0;
+
+// Vibrato Upper MIDI CC Controller
+const uint8_t VIBRATO_UPPER_CTRL = 31;
+
+// Vibrato Upper On/Off
+const uint8_t VIBRATO_UPPER_ON =  127;
+const uint8_t VIBRATO_UPPER_OFF = 0;
+
+// Vibrato Lower MIDI CC Controller
+const uint8_t VIBRATO_LOWER_CTRL = 30;
+
+// Vibrato Lower On/Off
+const uint8_t VIBRATO_LOWER_ON =  127;
+const uint8_t VIBRATO_LOWER_OFF = 0;
+
+// Vibrato-Chorus knob MIDI CC Controller
+const uint8_t VIBRATO_CHORUS_CTRL = 92;
+
+// Vibrato-Chorus CC values; delta between each value is 22
+const uint8_t V1 = 10;
+const uint8_t C1 = 32;
+const uint8_t V2 = 54;
+const uint8_t C2 = 76;
+const uint8_t V3 = 98;
+const uint8_t C3 = 120;
+
+// Percussion MIDI CC Controllers
+const uint8_t PERC_ENABLE_CTRL = 80;  // percussion on/off
+const uint8_t PERC_VOLUME_CTRL = 81;  // percussion volume
+const uint8_t PERC_DELAY_CTRL = 82;   // percussion delay
+const uint8_t PERC_HARM_CTRL = 83;    // percussion harmonic
+
+// Percussion On/Off
+const uint8_t PERC_ON =  127;
+const uint8_t PERC_OFF = 0;
+
+// Percussion volume
 const uint8_t SOFT =    1;
 const uint8_t NORMAL =  0;
+const uint8_t VOLUME_NORMAL =  0;
+const uint8_t VOLUME_SOFT =  127;
 
-// percussion delay
+// Percussion delay
 const uint8_t FAST = 1;
 const uint8_t SLOW = 0;
+const uint8_t DELAY_FAST = 127;
+const uint8_t DELAY_SLOW = 0;
 
-// percussion harmonic
+// Percussion harmonic
 const uint8_t THIRD =   1;
 const uint8_t SECOND =  0;
+const uint8_t HARMONIC_THIRD =   0;
+const uint8_t HARMONIC_SECOND =  127;
+
+// Leslie MIDI CC Controller
+const uint8_t LESLIE_CTRL = 1;
+
+// Leslie speed values
+const uint8_t LESLIE_SLOW = 0; // Chorale
+const uint8_t LESLIE_STOP = 64; // Stop
+const uint8_t LESLIE_FAST = 127; // Tremolo
 
 // I2C Overdrive/Vibrato/Chorus
 extern PCF8574 ovc_pcf8574;

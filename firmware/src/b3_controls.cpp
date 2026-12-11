@@ -1,5 +1,6 @@
 #include "b3_controls.h"
 #include "b3_drawbars.h"
+#include "b3_analog.h"
 #include <Arduino.h>
 #include <Wire.h>
 #include <FreeRTOS.h>
@@ -76,7 +77,7 @@ void b3_reset(void) {
     prc_pcf8574.write(PERC_DELAY_LED, OFF);
     prc_pcf8574.write(PERC_HARM_LED, OFF);
 
-    toggle_control_panel_leds(1, OVERDRIVE_LED); // Blink all LEDs once to indicate reset
+    toggle_control_panel_leds(1, 0); // The Overdrive LED blinks
  
     // Send handshake ack to RPI before resetting
     send_handshake_ack();
@@ -243,7 +244,7 @@ void set_controls_initial_state(void) {
     set_overdrive(OFF);
     set_vibrato_upper(OFF);
     set_vibrato_lower(OFF);
-    set_vibrato_chorus(V3); // Set to V3 so that the dashboard rotary switch index points to the North
+    set_vibrato_chorus(C3); // C3 is a commonly used setting on the B3 organ
 
     set_percussion(OFF);
     set_percussion_volume(NORMAL);
@@ -302,7 +303,7 @@ void on_vibrato_chorus_change(byte expander_byte, uint8_t i2c_switch_pin, void (
 
     if (!initialized) {
         s_old = LOW;
-        s_val  = V3; // Set to V3 so that the dashboard rotary switch index points to the North
+        s_val  = C3;  // C3 is frequently used by Hammond organ players
         initialized = true;
     }
 
@@ -310,10 +311,10 @@ void on_vibrato_chorus_change(byte expander_byte, uint8_t i2c_switch_pin, void (
 
     if (s_new != s_old) {
         if (s_new == LOW) {
-            if (s_val < max_6(V3, C3, V2, C2, V1, C1)) {
-                ++s_val;
+            if (s_val < C3) {
+                s_val += 22; // Increment by 22 to move to the next position in the V/C sequence
             } else {
-                s_val = min_6(V3, C3, V2, C2, V1, C1);
+                s_val = V1; // Reset to V1 after reaching C3
             }
             #ifdef DEBUG
                 Serial.print("Vibrato-Chorus switch changed, new value: ");
@@ -330,7 +331,15 @@ void set_overdrive(bool on) {
         LOG_ENTER();
     #endif
     ovc_pcf8574.write(OVERDRIVE_LED, on);
-    on ? send_program_change(UPPER_MIDI_CHNL, OVERDRIVE_ON) : send_program_change(UPPER_MIDI_CHNL, OVERDRIVE_OFF);
+    if (on) {
+        send_control_change(UPPER_MIDI_CHNL, OVERDRIVE_CTRL, OVERDRIVE_ON);
+        send_control_change(LOWER_MIDI_CHNL, OVERDRIVE_CTRL, OVERDRIVE_ON);
+        send_control_change(PEDAL_MIDI_CHNL, OVERDRIVE_CTRL, OVERDRIVE_ON);
+    } else {
+        send_control_change(UPPER_MIDI_CHNL, OVERDRIVE_CTRL, OVERDRIVE_OFF);
+        send_control_change(LOWER_MIDI_CHNL, OVERDRIVE_CTRL, OVERDRIVE_OFF);
+        send_control_change(PEDAL_MIDI_CHNL, OVERDRIVE_CTRL, OVERDRIVE_OFF);
+    }
     #ifdef DEBUG
         LOG_EXIT();
     #endif
@@ -341,7 +350,7 @@ void set_vibrato_upper(bool on) {
         LOG_ENTER();
     #endif
     ovc_pcf8574.write(VIBRATO_UPPER_LED, on);
-    on ? send_program_change(UPPER_MIDI_CHNL, VIBRATO_UPPER_ON) : send_program_change(UPPER_MIDI_CHNL, VIBRATO_UPPER_OFF);
+    on ? send_control_change(UPPER_MIDI_CHNL, VIBRATO_UPPER_CTRL, VIBRATO_UPPER_ON) : send_control_change(UPPER_MIDI_CHNL, VIBRATO_UPPER_CTRL, VIBRATO_UPPER_OFF);
     #ifdef DEBUG
         LOG_EXIT();
     #endif
@@ -352,7 +361,7 @@ void set_vibrato_lower(bool on) {
         LOG_ENTER();
     #endif
     ovc_pcf8574.write(VIBRATO_LOWER_LED, on);
-    on ? send_program_change(LOWER_MIDI_CHNL, VIBRATO_LOWER_ON) : send_program_change(LOWER_MIDI_CHNL, VIBRATO_LOWER_OFF);
+    on ? send_control_change(UPPER_MIDI_CHNL, VIBRATO_LOWER_CTRL, VIBRATO_LOWER_ON) : send_control_change(UPPER_MIDI_CHNL, VIBRATO_LOWER_CTRL, VIBRATO_LOWER_OFF);
     #ifdef DEBUG
         LOG_EXIT();
     #endif
@@ -364,22 +373,22 @@ void set_vibrato_chorus(u_int8_t vc) {
     #endif
     switch (vc) {
         case V1:
-            send_program_change(UPPER_MIDI_CHNL, V1);
+            send_control_change(UPPER_MIDI_CHNL, VIBRATO_CHORUS_CTRL, V1);
             break;
         case V2:
-            send_program_change(UPPER_MIDI_CHNL, V2);
+            send_control_change(UPPER_MIDI_CHNL, VIBRATO_CHORUS_CTRL, V2);
             break;
         case V3:
-            send_program_change(UPPER_MIDI_CHNL, V3);
+            send_control_change(UPPER_MIDI_CHNL, VIBRATO_CHORUS_CTRL, V3);
             break;
         case C1:
-            send_program_change(UPPER_MIDI_CHNL, C1);
+            send_control_change(UPPER_MIDI_CHNL, VIBRATO_CHORUS_CTRL, C1);
             break;
         case C2:
-            send_program_change(UPPER_MIDI_CHNL, C2);
+            send_control_change(UPPER_MIDI_CHNL, VIBRATO_CHORUS_CTRL, C2);
             break;
         case C3:
-            send_program_change(UPPER_MIDI_CHNL, C3);
+            send_control_change(UPPER_MIDI_CHNL, VIBRATO_CHORUS_CTRL, C3);
             break;
     }
     #ifdef DEBUG
@@ -388,6 +397,7 @@ void set_vibrato_chorus(u_int8_t vc) {
 }
 
 bool percussion_on = false; // Global state of the percussion, updated by set_percussion()
+uint8_t perc_volume = NORMAL; // Global state of the percussion volume
 
 void set_percussion(bool on) {
     #ifdef DEBUG
@@ -399,9 +409,9 @@ void set_percussion(bool on) {
     percussion_on = on; // Update the global state of the percussion
 
     if (on && reg_up_b) {
-        send_program_change(UPPER_MIDI_CHNL, PERCUSSION_ON);
+        send_control_change(UPPER_MIDI_CHNL, PERC_ENABLE_CTRL, PERC_ON); // Enable percussion
     } else {
-        send_program_change(UPPER_MIDI_CHNL, PERCUSSION_OFF);
+        send_control_change(UPPER_MIDI_CHNL, PERC_ENABLE_CTRL, PERC_OFF); // Disable percussion
     }
     #ifdef DEBUG
         LOG_EXIT();
@@ -413,7 +423,8 @@ void set_percussion_volume(bool soft) {
         LOG_ENTER();
     #endif
     prc_pcf8574.write(PERC_VOLUME_LED, soft);
-    soft ? send_program_change(UPPER_MIDI_CHNL, PERCUSSION_VOLUME_SOFT) : send_program_change(UPPER_MIDI_CHNL, PERCUSSION_VOLUME_NORMAL);
+    soft ? perc_volume = SOFT : perc_volume = NORMAL; // Update the global state of the percussion volume
+    soft ? send_control_change(UPPER_MIDI_CHNL, PERC_VOLUME_CTRL, VOLUME_SOFT) : send_control_change(UPPER_MIDI_CHNL, PERC_VOLUME_CTRL, VOLUME_NORMAL);
     #ifdef DEBUG
         LOG_EXIT();
     #endif
@@ -424,7 +435,7 @@ void set_percussion_delay(bool fast) {
         LOG_ENTER();
     #endif
     prc_pcf8574.write(PERC_DELAY_LED, fast);
-    fast ? send_program_change(UPPER_MIDI_CHNL, PERCUSSION_DELAY_FAST) : send_program_change(UPPER_MIDI_CHNL, PERCUSSION_DELAY_SLOW);
+    fast ? send_control_change(UPPER_MIDI_CHNL, PERC_DELAY_CTRL, DELAY_FAST) : send_control_change(UPPER_MIDI_CHNL, PERC_DELAY_CTRL , DELAY_SLOW);
     #ifdef DEBUG
         LOG_EXIT();
     #endif
@@ -435,7 +446,7 @@ void set_percussion_harmonic(bool third) {
         LOG_ENTER();
     #endif
     prc_pcf8574.write(PERC_HARM_LED, third);
-    third ? send_program_change(UPPER_MIDI_CHNL, PERCUSSION_HARMONIC_3) : send_program_change(UPPER_MIDI_CHNL, PERCUSSION_HARMONIC_2);
+    third ? send_control_change(UPPER_MIDI_CHNL, PERC_HARM_CTRL, HARMONIC_THIRD) : send_control_change(UPPER_MIDI_CHNL, PERC_HARM_CTRL, HARMONIC_SECOND);
     #ifdef DEBUG
         LOG_EXIT();
     #endif
@@ -448,12 +459,13 @@ void on_leslie_change() {
     static byte leslie_old = CTRL_INIT;
     static byte leslie_new = CTRL_INIT;
 
-    int anlgMeasure = analogRead(LESLIE);
+    int anlgMeasure = analog_read_safe(LESLIE);
     leslie_new = get_leslie_position(anlgMeasure);
 
     if (leslie_new != leslie_old) {
-
-        send_program_change(UPPER_MIDI_CHNL, leslie_new);
+        send_control_change(UPPER_MIDI_CHNL, LESLIE_CTRL, leslie_new);
+        send_control_change(LOWER_MIDI_CHNL, LESLIE_CTRL, leslie_new);
+        send_control_change(PEDAL_MIDI_CHNL, LESLIE_CTRL, leslie_new);
         leslie_old = leslie_new;
     }
     #ifdef DEBUG
@@ -492,7 +504,7 @@ void on_expression_pedal_change() {
     static int anlg_ref = -1;  // last accepted raw reading, -1 = none yet
     static byte expr_pedal_old = 0;
 
-    int anlgMeasure = analogRead(EXPR_PEDAL);
+    int anlgMeasure = analog_read_safe(EXPR_PEDAL);
 
     if (anlg_ref >= 0 && abs(anlgMeasure - anlg_ref) <= HYST_MARGIN) {
         #ifdef DEBUG
@@ -508,7 +520,7 @@ void on_expression_pedal_change() {
 
         // "setBfree -d" reads that controller #7 maps to swellpedal1 on Upper,
         // Lower and Pedal channels.
-        send_control_change(UPPER_MIDI_CHNL, VOLUME_CONTROL, expr_pedal_new);
+        send_control_change(UPPER_MIDI_CHNL, EXPR_PEDAL_CTRL, expr_pedal_new);
 
         expr_pedal_old = expr_pedal_new;
     }
@@ -602,7 +614,7 @@ void toggle_control_panel_leds(int nb_toggles, int led_idx) {
                 tgl % 2 ? prc_pcf8574.write(PERC_HARM_LED, OFF) : prc_pcf8574.write(PERC_HARM_LED, ON);
                 break;
 
-                default:
+            default:
                 break;
             }
         }

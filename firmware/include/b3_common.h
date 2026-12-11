@@ -38,38 +38,6 @@ void logExit(const char* func);
 #endif
 
 // ---------------------------------------------------------------------------
-// MIDI Program values read from setBfree default.pgm
-// ---------------------------------------------------------------------------
-const uint8_t PERCUSSION_OFF = 32;
-const uint8_t PERCUSSION_ON = 33;
-const uint8_t PERCUSSION_VOLUME_SOFT = 34;
-const uint8_t PERCUSSION_VOLUME_NORMAL = 35;
-const uint8_t PERCUSSION_DELAY_FAST = 36;
-const uint8_t PERCUSSION_DELAY_SLOW = 37;
-const uint8_t PERCUSSION_HARMONIC_2 = 38;
-const uint8_t PERCUSSION_HARMONIC_3 = 39;
-
-const uint8_t OVERDRIVE_OFF = 40;
-const uint8_t OVERDRIVE_ON = 41;
-
-const uint8_t V1 = 42;
-const uint8_t C1 = 43;
-const uint8_t V2 = 44;
-const uint8_t C2 = 45;
-const uint8_t V3 = 46;
-const uint8_t C3 = 47;
-
-const uint8_t VIBRATO_LOWER_ON = 48;
-const uint8_t VIBRATO_LOWER_OFF = 49;
-const uint8_t VIBRATO_UPPER_ON = 50;
-const uint8_t VIBRATO_UPPER_OFF = 51;
-
-const uint8_t LESLIE_STOP = 52; 
-const uint8_t LESLIE_SLOW = 53;
-const uint8_t LESLIE_FAST = 54;
-
-
-// ---------------------------------------------------------------------------
 // Unified MIDI output queue
 //
 // Every task that needs to send a MIDI message (control panel, drawbars,
@@ -209,5 +177,13 @@ int max_6(int a, int b, int c, int d, int e, int f);
 // Upper B or vice versa.
 // ---------------------------------------------------------------------------
 extern bool percussion_on;
+
+// ---------------------------------------------------------------------------
+// We want to keep track of the current state of the percussion volume, so
+// that we can send the correct MIDI CC message when the user turns ON the
+// Percussion effect, because the volume value is part of the MIDI CC message.
+// --------------------------------------------------------------------------- 
+extern uint8_t perc_volume;
+
 
 #endif // B3_COMMON_H

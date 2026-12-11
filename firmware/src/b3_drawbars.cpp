@@ -1,5 +1,6 @@
 #include "b3_drawbars.h"
 #include "b3_controls.h"
+#include "b3_analog.h"
 #include <Arduino.h>
 #include <FreeRTOS.h>
 #include <task.h>
@@ -223,7 +224,12 @@ void send_drawbars_initial_position(void) {
 
 void send_user_requested_preset(String preset) {
 
-    send_program_change(UPPER_MIDI_CHNL, PERCUSSION_OFF); // Percussion is only available on the upper-manual B bank of drawbars  
+    // Since Percussion is only available on the upper-manual B bank of drawbars,
+    // we switch it OFF by default when changing preset, and only switch it ON again if the
+    // user has requested it and the preset is UPPER_B.
+    if (preset.charAt(0) == 'U') {
+        send_control_change(UPPER_MIDI_CHNL, PERC_ENABLE_CTRL, PERC_OFF);
+    }
     
     if (preset == rc.UPPER_A) {
 
@@ -242,7 +248,9 @@ void send_user_requested_preset(String preset) {
 
         // Set percussion ON if the corresponding toggle switch is ON
         if (percussion_on) {
-            send_program_change(UPPER_MIDI_CHNL, PERCUSSION_ON);
+            send_control_change(UPPER_MIDI_CHNL, PERC_ENABLE_CTRL, PERC_ON);
+        } else {
+            send_control_change(UPPER_MIDI_CHNL, PERC_ENABLE_CTRL, PERC_OFF);
         }
         send_drawbars_positions(preset);
     }
@@ -410,8 +418,7 @@ static const uint8_t DRAWBARS_PER_ANALOG_PIN[8] = { 8, 1, 8, 3, 8, 1, 8, 1 };
 // Reads one drawbar, stores its position and, if notify is true, reacts to a change.
 static void scan_one_drawbar(int idx, uint8_t analog_pin, bool notify) {
 
-    analogRead(analog_pin);  // dummy read: lets the ADC sample-and-hold settle after a channel change
-    int anlgMeasure = analogRead(analog_pin);
+    int anlgMeasure = analog_read_safe(analog_pin);  // includes the dummy read
     store_drawbar_position(anlgMeasure, idx);
 
     if (notify && pos_new[idx] != pos_old[idx])
