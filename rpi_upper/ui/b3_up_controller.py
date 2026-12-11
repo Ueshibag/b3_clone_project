@@ -69,18 +69,32 @@ OVERDRIVE_STEP = 1
 # ---------------------------------------------------------------------------
 # Percussion MIDI program numbers (from setBfree default.pgm)
 # ---------------------------------------------------------------------------
+# Percussion enable MIDI CC Controller
+PERC_ENABLE_CTRL = 80
+
 PERCUSSION_OFF = 32
 PERCUSSION_ON = 33
 
-# ---------------------------------------------------------------------------
-# Vibrato / Chorus MIDI program numbers (from setBfree default.pgm)
-# ---------------------------------------------------------------------------
-V1 = 42
-C1 = 43
-V2 = 44
-C2 = 45
-V3 = 46
-C3 = 47
+# Vibrato-Chorus knob MIDI CC Controller
+VIBRATO_CHORUS_CTRL = 92
+
+# Vibrato-Chorus CC values; delta between each value is 22.
+# Must be consistent with values chosen in the b3_controls.h firmware file.
+V1 = 10
+C1 = 32
+V2 = 54
+C2 = 76
+V3 = 98
+C3 = 120
+VIBRATO_CHORUS_VALUES = [V1, C1, V2, C2, V3, C3]
+VIBRATO_CHORUS_NAMES = {
+    V1: "V-1",
+    C1: "C-1",
+    V2: "V-2",
+    C2: "C-2",
+    V3: "V-3",
+    C3: "C-3",
+}
 
 # ---------------------------------------------------------------------------
 # Drawbars MIDI controllers and position mapping
@@ -96,6 +110,36 @@ DRAWBAR_POSITIONS = [127, 110, 92, 79, 63, 47, 31, 15, 0]
 _DRAWBAR_VALUE_TO_POS: dict[int, int] = {
     v: i for i, v in enumerate(DRAWBAR_POSITIONS)
 }
+
+# ---------------------------------------------------------------------------
+# Middle C location on the manual (Hammond Organ Complete, "About Notation",
+# p. 26). Keys are counted from the lowest C of the 61-key manual (C1).
+#   16' above 3                  -> Middle C is on C4
+#   16' inactive, 8' above 3     -> C3
+#   no drawbar below 4' active   -> C2
+# Anything not covered by those rows keeps the normal position, C3.
+# ---------------------------------------------------------------------------
+MIDDLE_C_PULLED_OUT_ABOVE = 3   # "above 3"
+MIDDLE_C_ACTIVE_ABOVE = 0       # "active" = any position above 0
+
+
+def get_middle_c_position(dbars: str) -> Optional[str]:
+    """
+    Returns the manual key that sounds Middle C ("C2", "C3" or "C4") for a
+    9-character drawbar string (positions 0-8, ordered 16', 5 1/3', 8', 4'...),
+    or None while positions are still unknown (e.g. "XXXXXXXXX" at startup).
+    """
+    try:
+        p16, p513, p8 = int(dbars[0]), int(dbars[1]), int(dbars[2])
+    except (ValueError, IndexError):
+        return None
+
+    if p16 > MIDDLE_C_PULLED_OUT_ABOVE:
+        return "C4"
+    if max(p16, p513, p8) <= MIDDLE_C_ACTIVE_ABOVE:
+        return "C2"
+    return "C3"
+
 
 LOWER_DRAWBARS_SETTINGS: list[str] = [
     "858000000", "008670003", "568000008",
@@ -313,28 +357,11 @@ def format_midi_message_for_log(message: mido.Message) -> tuple[str, int, str]:
 
 
 def is_midi_program_change(message: mido.Message) -> bool:
-    """ Returns True if MIDI *message* type is Program Change. """
     return message.type == "program_change"
 
 
-def is_vibrato_chorus_midi_message(message: mido.Message) -> bool:
-    """ Returns True if *message* carries a Vibrato/Chorus program number. """
-    return V1 <= message.program <= C3
-
-
-def is_vibrato_chorus_midi_program(program: int) -> bool:
-    """ Returns True if *program* is a Vibrato/Chorus program number. """
-    return V1 <= program <= C3
-
-
-def is_percussion_on_midi_message(message: mido.Message) -> bool:
-    """ Returns True if *message* carries a Percussion ON program number. """
-    return message.program == PERCUSSION_ON
-
-
-def is_percussion_off_midi_message(message: mido.Message) -> bool:
-    """ Returns True if *message* carries a Percussion OFF program number. """
-    return message.program == PERCUSSION_OFF
+def is_vibrato_chorus_value(value: int) -> bool:
+    return value in VIBRATO_CHORUS_VALUES
 
 
 def is_drawbars_fixed_preset_midi_message(message: mido.Message) -> bool:
@@ -403,12 +430,21 @@ class B3Controller:
         self.overdrive_value: int = OVERDRIVE_MIN
         self.upper_dbars_value: str = "XXXXXXXXX"
         self.lower_dbars_value: str = "XXXXXXXXX"
-        # C2 is a safe default: index = value - C2 is always >= 0 for any VC value.
-        self.vibrato_chorus_program: int = C2
+
+        # C3 is frequently used by Hammond organ players
+        self.vibrato_chorus_value: int = C3
+
         self.rpi_ip_address: str = "X.X.X.X"
 
         # ---- GUI back-reference (set later by set_gui()) ----
         self.gui = None
+
+        # ---- MIDI messages received before set_gui() has been called ----
+        # The Arduino's initial-state dump can arrive while the GUI is still
+        # being built. Those messages are kept here and replayed, in order,
+        # by set_gui(). Must exist before midi_setup() registers the callback.
+        self._pending_lock = threading.Lock()
+        self._pending_midi: list[mido.Message] = []
 
         # ---- MIDI ports ----
         self.midi_in_controls:    Optional[mido.ports.BaseInput]  = None
@@ -474,14 +510,27 @@ class B3Controller:
 
     def on_midi_message(self, message: mido.Message) -> None:
         """
-        Dispatches every incoming MIDI message from the Arduino DUE.
+        Entry point of every incoming MIDI message from the Arduino DUE
+        (mido callback thread).
 
-        Control Change  → drawbar move.
-        Program Change  → vibrato/chorus selection OR drawbars preset activation.
+        While the GUI is not wired yet (see set_gui()), messages are kept in
+        a pending list instead of being dropped, and replayed in order by
+        set_gui(). Otherwise they are dispatched right away.
         """
-        if self.gui is None:
-            return   # GUI not yet wired; ignore messages during startup
+        with self._pending_lock:
+            if self.gui is None:
+                self._pending_midi.append(message)
+                return
 
+        self._dispatch_midi_message(message)
+
+    def _dispatch_midi_message(self, message: mido.Message) -> None:
+        """
+        Dispatches one MIDI message from the Arduino DUE. The GUI must be wired.
+
+        Control Change  → ovrdrv, vib. upper/lower, vib./chorus, perc. settings, Leslie, expr. pedal or drawbar move.
+        Program Change  → drawbars preset activation.
+        """
         # Journal MIDI de la page System (voir system_status.MidiLogPanel)
         # -- TOUS les messages recus sur ce port, pas seulement ceux geres
         # ci-dessous, pour un journal fidele a ce qui arrive reellement.
@@ -505,28 +554,34 @@ class B3Controller:
             )
 
     def handle_control_change(self, message: mido.Message) -> None:
+
         if DRAWBAR16 <= message.control <= DRAWBAR1:
             self.update_single_drawbar_display(message)
+
+        elif message.control == VIBRATO_CHORUS_CTRL:
+            self.display_vib_chrs_callback(message)
+
+        elif message.control == PERC_ENABLE_CTRL and message.value == PERCUSSION_ON:
+            self.gui.set_percussion_active(True)
+
+        elif message.control == PERC_ENABLE_CTRL and message.value == PERCUSSION_OFF:
+            self.gui.set_percussion_active(False)
+
         elif is_arduino_handshake_ack(message):
             _arduino_handshake_ack_event.set()
 
     def handle_program_change(self, message: mido.Message) -> None:
         logger.info("handle_program_change")
-        if is_vibrato_chorus_midi_message(message):
-            self.display_vib_chrs_callback(message)
-        elif is_drawbars_fixed_preset_midi_message(message):
+
+        if is_drawbars_fixed_preset_midi_message(message):
             self.update_drawbars_set_display(message)
-        elif is_percussion_on_midi_message(message):
-            self.gui.set_percussion_active(True)
-        elif is_percussion_off_midi_message(message):
-            self.gui.set_percussion_active(False)
 
     def display_vib_chrs_callback(self, message: mido.Message) -> None:
         """
         Updates the Vibrato/Chorus indicator on screen.
         """
-        self.vibrato_chorus_program = message.program
-        self.gui.update_vibrato_chorus_display(message.program)
+        self.vibrato_chorus_value = message.value
+        self.gui.update_vibrato_chorus_display(self.vibrato_chorus_value)
 
     def update_single_drawbar_display(self, message: mido.Message) -> None:
         """
@@ -585,8 +640,20 @@ class B3Controller:
     # ------------------------------------------------------------------
 
     def set_gui(self, gui) -> None:
-        self.gui = gui
-        logger.info("Controller linked with GUI", extra={"class_name": self.__class__.__name__})
+        # The replay is done under the lock so that a live message received
+        # meanwhile (it waits on the lock in on_midi_message()) is handled
+        # after the older, buffered ones: the order is preserved.
+        with self._pending_lock:
+            self.gui = gui
+            pending, self._pending_midi = self._pending_midi, []
+            for message in pending:
+                self._dispatch_midi_message(message)
+
+        logger.info(
+            "Controller linked with GUI (%d buffered MIDI message(s) replayed)",
+            len(pending),
+            extra={"class_name": self.__class__.__name__},
+        )
 
     def get_upper_dbars_value(self) -> str:
         return self.upper_dbars_value

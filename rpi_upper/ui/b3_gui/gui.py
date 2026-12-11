@@ -55,12 +55,20 @@ class B3Gui(QWidget):
     # manipulee directement depuis le thread MIDI. (kind, channel 1-indexe,
     # detail) -- voir system_status.MidiLogPanel.add_message.
     midi_message_received = Signal(str, int, str)
+    # ("upper" | "lower", 9-char drawbars string) -- same thread-safety
+    # reasoning as above: update_*_drawbars_display() is called from mido's
+    # MIDI thread, so the 7-segment readouts and the "Middle C = Cx" labels
+    # are only touched through this queued signal (handled by
+    # _apply_drawbars_display on the GUI thread), never directly from there.
+    drawbars_display_changed = Signal(str, str)
+    # Vibrato/Chorus selector name ("V-1", "C-1"...) -- same reasoning: the
+    # program change arrives on mido's MIDI thread.
+    vibrato_chorus_changed = Signal(str)
 
     def __init__(self, controller: "ctl.B3Controller", parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
 
         self.controller = controller
-        controller.set_gui(self)
 
         self.upper_buttons: list[QPushButton] = []
         self.lower_buttons: list[QPushButton] = []
@@ -89,9 +97,22 @@ class B3Gui(QWidget):
         self._build_registrations_tab()
         self._build_system_tab()
 
+        self.drawbars_display_changed.connect(
+            self._apply_drawbars_display, Qt.ConnectionType.QueuedConnection)
+        self.vibrato_chorus_changed.connect(
+            self._apply_vibrato_chorus_display, Qt.ConnectionType.QueuedConnection)
+
         self.shutdown_sequence_done = threading.Event()
         self.show_shutdown_sequence_requested.connect(
             self._show_shutdown_sequence, Qt.ConnectionType.QueuedConnection)
+
+        # Link the controller LAST: set_gui() replays the MIDI messages that
+        # the Arduino sent while this GUI was being built (initial drawbars,
+        # vibrato/chorus...), and that replay calls update_*_display() and
+        # emits the signals above. Calling it earlier hits attributes not yet
+        # defined (AttributeError) and emits signals that are not connected
+        # yet (silently lost).
+        controller.set_gui(self)
 
         logger.info("PySide6 GUI created", extra={"class_name": self.__class__.__name__})
 
@@ -256,6 +277,19 @@ class B3Gui(QWidget):
 
         grid.addWidget(PlateTitle(title), 0, 0, 1, 6)
 
+        # "Middle C = Cx": above the A/B pair (columns 7-8), on the same row
+        # as the section title.
+        middle_c_label = QLabel()
+        middle_c_label.setFont(vintage_font(sc(16), tracking=105))
+        middle_c_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        grid.addWidget(middle_c_label, 0, 7, 1, 2)
+        if keyboard == "upper":
+            self.upper_middle_c_label = middle_c_label
+            self._set_middle_c_text("upper", self.controller.get_upper_dbars_value())
+        else:
+            self.lower_middle_c_label = middle_c_label
+            self._set_middle_c_text("lower", self.controller.get_lower_dbars_value())
+
         # 6 preset buttons with fixed drawbars settings
         buttons: list[QPushButton] = []
         for col, preset in enumerate(settings):
@@ -282,6 +316,13 @@ class B3Gui(QWidget):
             self.la, self.lb = btn_a, btn_b
 
         return grid
+
+    def _set_middle_c_text(self, keyboard: str, drawbars_values: str) -> None:
+        """Refreshes the "Middle C = Cx" label of one keyboard from its
+        9-char drawbars string ("C?" while the positions are still unknown)."""
+        position = ctl.get_middle_c_position(drawbars_values) or "C?"
+        label = self.upper_middle_c_label if keyboard == "upper" else self.lower_middle_c_label
+        label.setText(f"Middle C = {position}")
 
     def _preset_button_lookup(self, keyboard: str, index) -> Optional[QPushButton]:
         buttons = self.upper_buttons if keyboard == "upper" else self.lower_buttons
@@ -420,31 +461,45 @@ class B3Gui(QWidget):
         # thread GUI peut emettre).
         threading.Thread(target=self.controller.shutdown_organ, daemon=True).start()
 
-    def update_vibrato_chorus_display(self, midi_program: int) -> None:
+    def update_vibrato_chorus_display(self, value: int) -> None:
+        """Thread-safe: may be called from the MIDI thread."""
         logger.info(
-            "VC program: %d", midi_program,
+            "VC value: %d", value,
             extra={"class_name": self.__class__.__name__},
         )
-        vc_names = ["V-1", "C-1", "V-2", "C-2", "V-3", "C-3", ]  # indexed from V1
-        if ctl.is_vibrato_chorus_midi_program(midi_program):
-            index = midi_program - ctl.V1
-            self.vibrato_chorus_display.set_selection(vc_names[index])
+        if ctl.is_vibrato_chorus_value(value):
+               self.vibrato_chorus_changed.emit(ctl.VIBRATO_CHORUS_NAMES[value])
         else:
             raise ValueError(
-                f"midi_program={midi_program} is not a valid Vibrato/Chorus value."
+                f"value={value} is not a valid Vibrato/Chorus value."
             )
 
+    def _apply_vibrato_chorus_display(self, name: str) -> None:
+        """GUI-thread slot: moves the Vibrato/Chorus selector."""
+        self.vibrato_chorus_display.set_selection(name)
+
     def update_upper_drawbars_display(self, drawbars_values: str) -> None:
+        """Thread-safe: may be called from the MIDI thread."""
         logger.info("update_upper_drawbars_display: %s %s %s", drawbars_values, self._upper_group_active, self._percussion_active)
-        text = drawbars_values
-        if self._upper_group_active == "B" and self._percussion_active:
-            # Real B3 behaviour: Percussion disables the rightmost (1')
-            # drawbar's circuit on the Upper-B bank.
-            text = text[:8] + "-"
-        self.upper_drawbars_group.set_text(text)
+        self.drawbars_display_changed.emit("upper", drawbars_values)
 
     def update_lower_drawbars_display(self, drawbars_values: str) -> None:
-        self.lower_drawbars_group.set_text(drawbars_values)
+        """Thread-safe: may be called from the MIDI thread."""
+        self.drawbars_display_changed.emit("lower", drawbars_values)
+
+    def _apply_drawbars_display(self, keyboard: str, drawbars_values: str) -> None:
+        """GUI-thread slot: refreshes one keyboard's 7-segment readout and
+        its "Middle C = Cx" label."""
+        if keyboard == "upper":
+            text = drawbars_values
+            if self._upper_group_active == "B" and self._percussion_active:
+                # Real B3 behaviour: Percussion disables the rightmost (1')
+                # drawbar's circuit on the Upper-B bank.
+                text = text[:8] + "-"
+            self.upper_drawbars_group.set_text(text)
+        else:
+            self.lower_drawbars_group.set_text(drawbars_values)
+        self._set_middle_c_text(keyboard, drawbars_values)
 
     def set_percussion_active(self, active: bool) -> None:
         """
