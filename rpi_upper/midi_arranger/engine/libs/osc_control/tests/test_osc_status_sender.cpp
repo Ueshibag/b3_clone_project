@@ -65,11 +65,12 @@ TEST(OscStatusSender, EnvoieLesMessagesDeStatutAttendus) {
         sender.send_tempo(132.0);
         sender.send_instrument_enabled("piano", true);
         sender.send_current_beat(2);
+        sender.send_style_tempo(96.0);
     }
 
-    ASSERT_TRUE(collector.wait_for_count(5, std::chrono::seconds(2)));
+    ASSERT_TRUE(collector.wait_for_count(6, std::chrono::seconds(2)));
     auto messages = collector.messages();
-    ASSERT_EQ(messages.size(), 5u);
+    ASSERT_EQ(messages.size(), 6u);
 
     EXPECT_EQ(messages[0].address, "/arrangeur/status/transport_state");
     EXPECT_EQ(messages[0].types, "s");
@@ -81,6 +82,8 @@ TEST(OscStatusSender, EnvoieLesMessagesDeStatutAttendus) {
     EXPECT_EQ(messages[3].types, "si");
     EXPECT_EQ(messages[4].address, "/arrangeur/status/beat");
     EXPECT_EQ(messages[4].types, "i");
+    EXPECT_EQ(messages[5].address, "/arrangeur/status/style_tempo");
+    EXPECT_EQ(messages[5].types, "f");
 
     lo_server_thread_stop(receiver);
     lo_server_thread_free(receiver);

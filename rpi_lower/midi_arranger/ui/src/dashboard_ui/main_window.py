@@ -271,6 +271,7 @@ class ArrangerWindow(QWidget):
         self.osc = ArrangerOscClient(engine_host, engine_port, listen_port=listen_port, parent=self)
         self.osc.transport_state_changed.connect(self._on_engine_transport_state)
         self.osc.tempo_changed.connect(self._on_engine_tempo)
+        self.osc.style_tempo_changed.connect(self._on_engine_style_tempo)
         self.osc.beat_changed.connect(self.set_current_beat)
         self.osc.shutdown_requested.connect(self._on_shutdown_requested)
 
@@ -1179,6 +1180,15 @@ class ArrangerWindow(QWidget):
             self._metronome_tempo = round(bpm)
         else:
             self._arranger_tempo = round(bpm)
+        self._refresh_tempo_display()
+
+    def _on_engine_style_tempo(self, bpm: float) -> None:
+        """Tempo par defaut du style qui vient d'etre selectionne (envoye par
+        le moteur des la selection, sans attendre START). Met a jour le tempo
+        de l'ARRANGEUR uniquement : en mode metronome, l'afficheur continue de
+        montrer le tempo du metronome (il sera rafraichi au retour en mode
+        ARRANGER, voir _on_mode_changed)."""
+        self._arranger_tempo = round(bpm)
         self._refresh_tempo_display()
 
     def _on_master_volume_changed(self, value: int) -> None:

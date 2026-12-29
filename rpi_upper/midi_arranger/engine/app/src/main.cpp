@@ -493,6 +493,10 @@ int main(int argc, char** argv) {
                                              "de changer de style)\n";
                             } else if (cmd.style_id == shared.style->id) {
                                 std::cout << "Style déjà actif: " << cmd.style_id << " (rien à faire)\n";
+                                // Pas de changement de style, mais le dashboard (re)selectionne
+                                // ce style au demarrage : lui renvoyer le tempo courant pour que
+                                // son afficheur soit juste (sinon il garderait sa valeur par defaut).
+                                status_sender.send_style_tempo(shared.arranger_tempo_bpm);
                             } else {
                                 try {
                                     const std::filesystem::path new_style_path = styles_root / cmd.style_id;
@@ -543,6 +547,11 @@ int main(int argc, char** argv) {
 
                                     std::cout << "Style changé à chaud: " << shared.style->name
                                               << " (" << shared.style->id << ")\n";
+                                    // Tempo par defaut du nouveau style : le dashboard l'affiche
+                                    // des la selection (sans attendre START -- send_tempo()
+                                    // n'est emis que dans la boucle de lecture). Adresse
+                                    // distincte de /status/tempo, voir osc_status_sender.hpp.
+                                    status_sender.send_style_tempo(shared.arranger_tempo_bpm);
                                 } catch (const std::exception& e) {
                                     std::cerr << "Échec du changement de style vers \"" << cmd.style_id
                                               << "\": " << e.what() << " -- style précédent conservé.\n";
@@ -594,6 +603,11 @@ int main(int argc, char** argv) {
                     },
                     command);
             });
+
+        // Tempo initial du style charge au demarrage (utile si le dashboard tourne
+        // deja, ex. moteur relance seul ; sinon le dashboard le recoit en reponse
+        // a sa propre selection de style, voir "Style déjà actif" ci-dessus).
+        status_sender.send_style_tempo(shared.arranger_tempo_bpm);
 
         std::cout << "Serveur OSC en écoute sur le port " << config.osc_port << "\n";
         std::cout << "Statut envoyé vers " << config.status_host << ":" << config.status_port << "\n";

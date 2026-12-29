@@ -29,6 +29,10 @@ void OscStatusSender::send_tempo(double bpm) {
     lo_send(address_, "/arrangeur/status/tempo", "f", static_cast<float>(bpm));
 }
 
+void OscStatusSender::send_style_tempo(double bpm) {
+    lo_send(address_, "/arrangeur/status/style_tempo", "f", static_cast<float>(bpm));
+}
+
 void OscStatusSender::send_instrument_enabled(const std::string& instrument_name, bool enabled) {
     lo_send(address_, "/arrangeur/status/instrument", "si", instrument_name.c_str(),
             enabled ? 1 : 0);

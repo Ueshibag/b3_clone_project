@@ -40,6 +40,10 @@ class ArrangerOscClient(QObject):
     transport_state_changed = Signal(str)
     chord_changed = Signal(str)
     tempo_changed = Signal(float)
+    # Tempo de l'arrangeur hors lecture (tempo par defaut du style apres une
+    # selection de style) -- adresse distincte de /status/tempo pour ne jamais
+    # toucher a l'afficheur du metronome, voir ArrangerWindow._on_engine_style_tempo.
+    style_tempo_changed = Signal(float)
     instrument_changed = Signal(str, bool)
     beat_changed = Signal(int)
     # Ordre d'arret du Pi lower, emis uniquement quand il vient du Pi upper
@@ -57,6 +61,7 @@ class ArrangerOscClient(QObject):
         self._dispatcher.map("/arrangeur/status/transport_state", self._on_transport_state)
         self._dispatcher.map("/arrangeur/status/chord", self._on_chord)
         self._dispatcher.map("/arrangeur/status/tempo", self._on_tempo)
+        self._dispatcher.map("/arrangeur/status/style_tempo", self._on_style_tempo)
         self._dispatcher.map("/arrangeur/status/instrument", self._on_instrument)
         self._dispatcher.map("/arrangeur/status/beat", self._on_beat)
         self._map_system_shutdown()
@@ -110,6 +115,9 @@ class ArrangerOscClient(QObject):
 
     def _on_tempo(self, address: str, bpm) -> None:
         self.tempo_changed.emit(float(bpm))
+
+    def _on_style_tempo(self, address: str, bpm) -> None:
+        self.style_tempo_changed.emit(float(bpm))
 
     def _on_instrument(self, address: str, name: str, enabled) -> None:
         self.instrument_changed.emit(name, bool(enabled))

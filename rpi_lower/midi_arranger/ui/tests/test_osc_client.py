@@ -144,6 +144,19 @@ def test_reception_directe_tempo():
     assert received == [132.0]
 
 
+def test_reception_directe_style_tempo():
+    client = ArrangerOscClient("127.0.0.1", 9434, listen_port=9435)
+    received = []
+    client.style_tempo_changed.connect(received.append)
+    tempo_received = []
+    client.tempo_changed.connect(tempo_received.append)
+
+    client._on_style_tempo("/arrangeur/status/style_tempo", 96.0)
+
+    assert received == [96.0]
+    assert tempo_received == [], "style_tempo ne doit pas passer par tempo_changed (metronome)"
+
+
 def test_reception_directe_instrument():
     client = ArrangerOscClient("127.0.0.1", 9426, listen_port=9427)
     received = []
@@ -177,6 +190,20 @@ def test_bout_en_bout_reception_chord():
 
     assert _wait_until(lambda: len(received) >= 1)
     assert received == ["Dm7/G"]
+
+    client.stop_listening()
+
+
+def test_bout_en_bout_reception_style_tempo():
+    client = ArrangerOscClient("127.0.0.1", 9436, listen_port=9437)
+    received = []
+    client.style_tempo_changed.connect(received.append)
+    client.start_listening()
+
+    SimpleUDPClient("127.0.0.1", 9437).send_message("/arrangeur/status/style_tempo", 118.0)
+
+    assert _wait_until(lambda: len(received) >= 1)
+    assert received == [118.0]
 
     client.stop_listening()
 
